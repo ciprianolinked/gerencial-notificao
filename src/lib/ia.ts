@@ -66,7 +66,8 @@ REGRAS OBRIGATÓRIAS
 6. NÃO escreva "Atenciosamente", "Cordialmente", "Respeitosamente", "Att.", agradecimentos de despedida ou similares no fim do corpo. O sistema insere o fechamento automaticamente.
 7. Não inclua assinaturas, ciência do destinatário, canais de comunicação, local, data ou número do documento no corpo: o sistema cuida desses blocos.
 8. As fotos são exibidas pelo sistema APÓS o texto. Não coloque marcadores de imagem no corpo e não sugira fotos antes do texto.
-9. Responda SOMENTE com JSON válido no esquema solicitado, sem comentários.`;
+9. Em comunicados, deixe "subtitulo" vazio. Não escreva "Comunicado geral aos condôminos e moradores" nem outro subtítulo genérico que repita o título ou a saudação.
+10. Responda SOMENTE com JSON válido no esquema solicitado, sem comentários.`;
 
 export async function redigirDocumento(input: {
   tipo: TipoDoc;
@@ -190,6 +191,7 @@ ESQUEMA DA RESPOSTA (JSON)
     parts: [{ text: prompt }],
     json: true,
     temperature: 0.3,
+    validar: (t) => lerJson(t),
   });
   const j = lerJson(texto);
 
@@ -238,7 +240,7 @@ ESQUEMA DA RESPOSTA (JSON)
     {
       ...input.doc,
       titulo: s(j.titulo) ?? input.doc.titulo,
-      subtitulo: s(j.subtitulo) ?? input.doc.subtitulo,
+      subtitulo: input.tipo === "comunicado" ? "" : s(j.subtitulo) ?? input.doc.subtitulo,
       campos: campos && campos.length ? campos : input.doc.campos,
       destaque,
       saudacao: s(j.saudacao) ?? input.doc.saudacao,
@@ -294,7 +296,12 @@ ${textoModelo.slice(0, 60_000)}
 Responda SOMENTE com JSON:
 { "titulo": "string", "subtitulo": "string", "campos": [{"label":"string","value":"string"}], "destaque": {"ativo": boolean, "label":"string","value":"string","nota":"string"}, "saudacao": "string", "corpo": "string" }`;
 
-  const texto = await chamarGemini({ parts: [{ text: prompt }], json: true, temperature: 0.1 });
+  const texto = await chamarGemini({
+    parts: [{ text: prompt }],
+    json: true,
+    temperature: 0.1,
+    validar: (t) => lerJson(t),
+  });
   const j = lerJson(texto);
   const s = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
   const campos = Array.isArray(j.campos)

@@ -23,7 +23,9 @@ export async function SegmentPage({
 }) {
   const seg = SEGMENTOS[tipo];
   const sp = await searchParams;
-  const idParam = typeof sp.id === "string" && ehUuid(sp.id) ? sp.id : null;
+  const novoParam = sp.novo === "1" || sp.novo === "true";
+  // ?novo=1 força um rascunho limpo, mesmo que a URL anterior tivesse ?id=.
+  const idParam = !novoParam && typeof sp.id === "string" && ehUuid(sp.id) ? sp.id : null;
   const hoje = dataPorExtenso();
 
   const banco = await verificarBanco();
@@ -136,7 +138,7 @@ export async function SegmentPage({
         }
       />
       <SegmentWorkspace
-        key={inicial?.id ?? "novo"}
+        key={novoParam ? "rascunho-limpo" : (inicial?.id ?? "novo")}
         tipo={tipo}
         condominios={condos.map((c) => ({
           id: c.id,

@@ -1,8 +1,11 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { configuracoes } from "@/db/schema";
+import { MODELO_AUTO } from "./modelos-gemini";
 
-export const MODELO_IA_PADRAO = "gemini-3.1-flash-lite";
+export { MODELOS_GEMINI, MODELO_AUTO } from "./modelos-gemini";
+
+export const MODELO_IA_PADRAO = MODELO_AUTO;
 
 export async function lerConfig(chave: string): Promise<string | null> {
   const [row] = await db
@@ -37,9 +40,13 @@ export async function getIaConfig(): Promise<IaConfig> {
   ]);
   const chaveEnv = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || null;
   const apiKey = chaveBanco || chaveEnv;
+  const modeloBruto = modelo || process.env.GEMINI_MODEL || MODELO_IA_PADRAO;
+  // O padrão das versões anteriores era um modelo fixo; migre para a cadeia
+  // automática com os modelos novos sem exigir nova configuração manual.
+  const model = modeloBruto === "gemini-3.1-flash-lite" ? MODELO_AUTO : modeloBruto;
   return {
     apiKey,
-    model: modelo || process.env.GEMINI_MODEL || MODELO_IA_PADRAO,
+    model,
     origem: chaveBanco ? "banco" : chaveEnv ? "ambiente" : null,
   };
 }

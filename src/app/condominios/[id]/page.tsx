@@ -126,6 +126,7 @@ export default async function CondominioPage({ params }: { params: Promise<{ id:
             <h2 className="font-display mb-3 text-[18px] text-ink">Dados do condomínio</h2>
             <CondominioForm
               id={id}
+              exibirLogo={false}
               logoUrl={
                 condo.logoMime
                   ? `/api/condominios/${id}/logo?v=${condo.logoEm?.getTime() ?? 0}`

@@ -225,7 +225,7 @@ export function SegmentWorkspace({
     setIaInfo(null);
     setIaErro(null);
     setAnalise(null);
-    window.history.replaceState(null, "", `/${seg.slug}`);
+    window.history.replaceState(null, "", `/${seg.slug}?novo=1`);
   }
 
   async function redigir() {
@@ -435,7 +435,7 @@ export function SegmentWorkspace({
       setDocId(null);
       setStatus("rascunho");
       setAlterado(false);
-      window.history.replaceState(null, "", `/${seg.slug}`);
+      window.history.replaceState(null, "", `/${seg.slug}?novo=1`);
     }
     avisar("ok", "Documento excluído.");
   }

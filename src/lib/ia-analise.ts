@@ -102,7 +102,13 @@ Responda SOMENTE com JSON:
   ]
 }`;
 
-  const texto = await chamarGemini({ system: SISTEMA, parts: [{ text: prompt }], json: true, temperature: 0.1 });
+  const texto = await chamarGemini({
+    system: SISTEMA,
+    parts: [{ text: prompt }],
+    json: true,
+    temperature: 0.1,
+    validar: (t) => lerJson(t),
+  });
   const j = lerJson(texto);
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   const lista = (v: unknown): string[] =>

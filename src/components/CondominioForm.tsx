@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { prepararLogo } from "@/lib/imagens";
 import { Icon, Spinner } from "./Icon";
 
 export type CondominioValores = {
@@ -30,10 +31,13 @@ export function CondominioForm({
   id,
   inicial,
   logoUrl,
+  exibirLogo = true,
 }: {
   id?: string;
   inicial?: CondominioValores;
   logoUrl?: string | null;
+  /** No cadastro novo o próprio formulário recebe a logo; na edição usa a seção LogoUpload. */
+  exibirLogo?: boolean;
 }) {
   const router = useRouter();
   const editando = !!id;
@@ -45,6 +49,7 @@ export function CondominioForm({
   const [logoAtual, setLogoAtual] = useState<string | null>(logoUrl ?? null);
   const [logoArquivo, setLogoArquivo] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [arrastandoLogo, setArrastandoLogo] = useState(false);
 
   const set = (k: keyof CondominioValores) => (e: { target: { value: string } }) =>
     setV((s) => ({ ...s, [k]: e.target.value }));
@@ -85,16 +90,47 @@ export function CondominioForm({
     }
   }
 
-  function escolherLogo(file: File | undefined) {
+  async function escolherLogo(file: File | undefined) {
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      setMsg({ ok: false, texto: "A logo deve ter até 3 MB." });
-      return;
+    setMsg(null);
+    try {
+      // Aceita PNG/JPG/WEBP/SVG e converte para PNG com tamanho controlado.
+      const png = await prepararLogo(file);
+      if (png.size > 3 * 1024 * 1024) {
+        setMsg({ ok: false, texto: "A logo convertida ficou maior que 3 MB. Use uma imagem mais simples." });
+        return;
+      }
+      setLogoArquivo(png);
+      setLogoPreview((atual) => {
+        if (atual?.startsWith("blob:")) URL.revokeObjectURL(atual);
+        return URL.createObjectURL(png);
+      });
+      setMsg({ ok: true, texto: "Logo selecionada. Ela será enviada ao salvar o condomínio." });
+    } catch (e) {
+      setMsg({
+        ok: false,
+        texto: e instanceof Error ? e.message : "Não foi possível ler esta imagem.",
+      });
     }
-    setLogoArquivo(file);
-    setLogoPreview(URL.createObjectURL(file));
-    setMsg({ ok: true, texto: "Logo selecionada. Ela será enviada ao salvar o condomínio." });
   }
+
+  // Permite colar uma imagem da área de transferência (Ctrl+V) em qualquer
+  // ponto do cadastro. Textos continuam funcionando normalmente nos campos.
+  useEffect(() => {
+    if (!exibirLogo) return;
+    function onPaste(event: ClipboardEvent) {
+      const arquivo = Array.from(event.clipboardData?.files ?? []).find((f) =>
+        f.type.startsWith("image/"),
+      );
+      if (arquivo) {
+        event.preventDefault();
+        void escolherLogo(arquivo);
+      }
+    }
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exibirLogo]);
 
   async function enviarLogo(condoId: string): Promise<boolean> {
     if (!logoArquivo) return true;
@@ -215,33 +251,66 @@ export function CondominioForm({
         </button>
       </div>
 
-      {/* Logo do condomínio */}
+      {/* Logo do condomínio: clique, arraste ou cole (Ctrl+V) */}
+      {exibirLogo ? (
       <div className="rounded-xl border border-line bg-paper/50 p-3 sm:col-span-6">
         <div className="flex flex-wrap items-center gap-4">
-          <div className="grid h-16 w-28 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-white">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label="Área da logo do condomínio. Arraste, cole ou clique para selecionar."
+            onClick={() => document.getElementById("logo-condominio-input")?.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                document.getElementById("logo-condominio-input")?.click();
+              }
+            }}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              setArrastandoLogo(true);
+            }}
+            onDragLeave={() => setArrastandoLogo(false)}
+            onDrop={(e) => {
+              if (!e.dataTransfer.types.includes("Files")) return;
+              e.preventDefault();
+              setArrastandoLogo(false);
+              void escolherLogo(e.dataTransfer.files?.[0]);
+            }}
+            className={`grid h-28 w-44 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-lg border-2 border-dashed bg-white p-1 text-center transition ${
+              arrastandoLogo ? "border-brand bg-brand-soft" : "border-line hover:border-brand/60"
+            }`}
+          >
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="Logo do condomínio" className="max-h-14 max-w-[104px] object-contain" />
+              <img src={preview} alt="Logo do condomínio" className="max-h-[104px] max-w-[168px] object-contain" />
             ) : (
-              <Icon name="building" className="h-6 w-6 text-slate-300" />
+              <span className="flex flex-col items-center gap-1 px-2 text-[10.5px] font-semibold text-slate-400">
+                <Icon name="upload" className="h-5 w-5" />
+                {arrastandoLogo ? "Solte a logo aqui" : "Arraste, cole ou clique"}
+              </span>
             )}
           </div>
           <div className="min-w-[220px] flex-1">
             <p className="label !mb-1">Logo do condomínio</p>
             <p className="text-[11.5px] leading-snug text-slate-500">
-              PNG ou JPG, até 3 MB. Entra automaticamente no cabeçalho das notificações, multas e
-              comunicados (tela e PDF) deste condomínio.
+              Arraste a imagem para a caixa, pressione <strong>Ctrl+V</strong> para colar da área de
+              transferência ou clique para selecionar. PNG, JPG, WEBP ou SVG; a imagem é ajustada
+              automaticamente. Ela entra no cabeçalho dos documentos (tela e PDF).
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <label className="btn btn-ghost btn-sm">
                 <Icon name="upload" className="h-3.5 w-3.5" />
-                {preview ? "Trocar imagem" : "Enviar logo"}
+                {preview ? "Trocar imagem" : "Selecionar logo"}
                 <input
+                  id="logo-condominio-input"
                   type="file"
-                  accept="image/png,image/jpeg"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
                   className="hidden"
                   onChange={(e) => {
-                    escolherLogo(e.target.files?.[0]);
+                    void escolherLogo(e.target.files?.[0]);
                     e.target.value = "";
                   }}
                 />
@@ -260,6 +329,7 @@ export function CondominioForm({
           </div>
         </div>
       </div>
+      ) : null}
 
       <div className="sm:col-span-3">
         <label className="label" htmlFor="c-end">

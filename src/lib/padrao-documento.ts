@@ -90,10 +90,15 @@ function limparFraseInformativa(frase: string): string {
   let limpa = frase.replace(/\([^)]*\)/g, (trecho) => (mencionaNorma(trecho) ? "" : trecho));
   if (!mencionaNorma(limpa)) return limpa.replace(/\s+/g, " ").trim();
 
+  // Remove a referência normativa sem perder a pontuação do fato informativo:
   // "A manutenção será dia 20, conforme o regimento." → "A manutenção será dia 20."
   limpa = limpa.replace(
-    /[,;]\s*(?:conforme|segundo|nos termos|de acordo|com base|em conformidade|consoante|como previsto|em atendimento)[^.!?\n]*/gi,
+    /^\s*(?:conforme|segundo|nos termos|de acordo|com base|em conformidade|consoante|como previsto|em atendimento)[^,;]*[,;]\s*/i,
     (trecho) => (mencionaNorma(trecho) ? "" : trecho),
+  );
+  limpa = limpa.replace(
+    /[,;]\s*(?:conforme|segundo|nos termos|de acordo|com base|em conformidade|consoante|como previsto|em atendimento)[^,;.!?]*([.!?])?/gi,
+    (trecho, pontuacao: string | undefined) => (mencionaNorma(trecho) ? pontuacao ?? "" : trecho),
   );
   if (!mencionaNorma(limpa)) return limpa.replace(/\s+/g, " ").trim();
   return "";
@@ -132,6 +137,9 @@ export function limparTextoInformativo(texto: string): string {
     .trim();
 }
 
+/** Subtítulo antigo removido por redundância, inclusive em documentos já salvos. */
+const SUBTITULO_COMUNICADO_REMOVIDO = "comunicadogeralaoscondominosemoradores";
+
 export type OpcoesPadrao = { permitirNormasComunicado?: boolean };
 
 /**
@@ -160,16 +168,14 @@ export function normalizarDocumento(
     .filter((c) => c.label.trim() && (c.value.trim() || !mencionaNorma(doc.campos.find((x) => x.id === c.id)?.value ?? "")));
 
   const titulo = limpar(doc.titulo).trim();
-  const subtituloLimpo = limpar(doc.subtitulo).trim();
-  const subtitulo =
-    tipo === "comunicado" &&
-    normalizarTexto(subtituloLimpo) === normalizarTexto("Comunicado geral aos condôminos e moradores")
-      ? ""
-      : subtituloLimpo;
   return {
     ...doc,
     titulo: tipo === "comunicado" && !permitirNormas && !titulo ? "COMUNICADO" : doc.titulo,
-    subtitulo,
+    subtitulo:
+      tipo === "comunicado" &&
+      normalizarTexto(doc.subtitulo) === SUBTITULO_COMUNICADO_REMOVIDO
+        ? ""
+        : limpar(doc.subtitulo),
     condominioInfo: "",
     campos,
     saudacao: limpar(doc.saudacao),

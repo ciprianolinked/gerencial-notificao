@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { MODELOS_GEMINI, MODELO_AUTO } from "@/lib/modelos-gemini";
 import { Icon, Spinner } from "./Icon";
 
 export function IaForm({
@@ -101,25 +102,27 @@ export function IaForm({
 
       <div>
         <label className="label" htmlFor="modelo">
-          Modelo
+          Modelo da IA
         </label>
-        <input
-          id="modelo"
-          list="modelos-gemini"
-          className="field font-mono"
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-        />
-        <datalist id="modelos-gemini">
-          <option value="gemini-3.1-flash-lite" />
-          <option value="gemini-3.1-flash" />
-          <option value="gemini-2.5-flash" />
-          <option value="gemini-2.5-flash-lite" />
-          <option value="gemini-2.5-pro" />
-        </datalist>
-        <p className="mt-1.5 text-[11.5px] text-slate-500">
-          Recomendado: <span className="font-mono">gemini-3.1-flash-lite</span> (gratuito, rápido e com
-          janela longa para ler convenções e regimentos).
+        <select id="modelo" className="field" value={model} onChange={(e) => setModel(e.target.value)}>
+          <option value={MODELO_AUTO}>
+            Automático — troca entre os modelos em caso de lentidão ou sobrecarga
+          </option>
+          {MODELOS_GEMINI.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.nome} — {m.descricao}
+            </option>
+          ))}
+          {model !== MODELO_AUTO && !MODELOS_GEMINI.some((m) => m.id === model) ? (
+            <option value={model}>{model} (personalizado)</option>
+          ) : null}
+        </select>
+        <p className="mt-1.5 text-[11.5px] leading-snug text-slate-500">
+          No modo automático, o sistema tenta primeiro{" "}
+          <span className="font-mono">gemini-4-hydrogen</span> e{" "}
+          <span className="font-mono">gemini-3.5-flash-lite</span>; se um travar, ficar lento ou
+          retornar sobrecarga, passa para os demais. Se escolher um modelo fixo, ele é a primeira
+          tentativa e a cadeia automática continua como reserva.
         </p>
       </div>
 

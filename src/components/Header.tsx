@@ -81,9 +81,9 @@ export function Header() {
             </summary>
             <div className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-line bg-white py-1 text-ink shadow-xl">
               {[
-                { href: "/notificacao", label: "Nova notificação", icon: "bell" as const },
-                { href: "/multa", label: "Nova multa", icon: "gavel" as const },
-                { href: "/comunicado", label: "Novo comunicado", icon: "megaphone" as const },
+                { href: "/notificacao?novo=1", label: "Nova notificação", icon: "bell" as const },
+                { href: "/multa?novo=1", label: "Nova multa", icon: "gavel" as const },
+                { href: "/comunicado?novo=1", label: "Novo comunicado", icon: "megaphone" as const },
               ].map((i) => (
                 <Link
                   key={i.href}
