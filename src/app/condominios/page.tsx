@@ -7,6 +7,7 @@ import { BancoIndisponivel } from "@/components/BancoIndisponivel";
 import { Hero } from "@/components/Hero";
 import { NovoCondominio } from "@/components/NovoCondominio";
 import { verificarBanco } from "@/lib/banco";
+import { entidadeLabel, inferirTipoEntidade, isTipoEntidade } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Condomínios · Gerencial" };
@@ -20,6 +21,7 @@ export default async function CondominiosPage() {
       .select({
         id: condominios.id,
         nome: condominios.nome,
+        tipoEntidade: condominios.tipoEntidade,
         cnpj: condominios.cnpj,
         cidade: condominios.cidade,
         uf: condominios.uf,
@@ -86,7 +88,16 @@ export default async function CondominiosPage() {
                     <tr key={c.id} className="group transition hover:bg-brand-soft/40">
                       <td className="border-b border-line px-3 py-2.5">
                         <Link href={`/condominios/${c.id}`} className="block">
-                          <span className="block font-bold text-ink group-hover:text-brand-dark">{c.nome}</span>
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-ink group-hover:text-brand-dark">{c.nome}</span>
+                            <span className="rounded-full bg-paper px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.06em] text-slate-500">
+                              {entidadeLabel(
+                                isTipoEntidade(c.tipoEntidade)
+                                  ? c.tipoEntidade
+                                  : inferirTipoEntidade(c.nome),
+                              )}
+                            </span>
+                          </span>
                           <span className="block text-[11px] text-slate-500">
                             {c.sindico ? `Síndico(a): ${c.sindico}` : "Síndico(a) não informado"}
                           </span>

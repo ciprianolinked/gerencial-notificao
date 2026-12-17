@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { dataCurta } from "@/lib/format";
+import { avaliarPrazo } from "@/lib/prazos";
 import type { StatusDoc, TipoDoc } from "@/lib/types";
 import { SEGMENTOS, STATUS_DOC, statusLabel } from "@/lib/types";
 import { Icon } from "./Icon";
@@ -66,6 +67,13 @@ export function SegmentDashboard({
   }, [itens, busca, condo, periodo, statusFiltro, visao]);
 
   const contagem = (s: StatusDoc) => itens.filter((i) => i.status === s).length;
+  const vencidos = useMemo(
+    () =>
+      tipo === "comunicado"
+        ? []
+        : itens.filter((i) => avaliarPrazo({ tipo, ...i }).estado === "vencido"),
+    [itens, tipo],
+  );
   const limpar = () => {
     setBusca("");
     setCondo("");
@@ -73,7 +81,33 @@ export function SegmentDashboard({
     setStatusFiltro("");
   };
 
+  function badgePrazo(i: SalvoItem) {
+    if (tipo === "comunicado") {
+      return i.enviadoEm ? (
+        <span className="inline-block rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-bold text-success">
+          Enviado em {dataCurta(i.enviadoEm)}
+        </span>
+      ) : null;
+    }
+    const av = avaliarPrazo({ tipo, ...i });
+    if (av.estado === "nao_enviado") return null;
+    const cor =
+      av.estado === "vencido"
+        ? "bg-red-50 text-red-700 border border-red-200"
+        : av.estado === "vence_hoje" || av.estado === "vence_breve"
+          ? "bg-brand-soft text-brand-dark border border-brand/40"
+          : av.estado === "no_prazo" || av.estado === "concluido"
+            ? "bg-success-soft text-success"
+            : "bg-paper text-slate-500";
+    return (
+      <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${cor}`}>
+        {av.rotulo}
+      </span>
+    );
+  }
+
   function cartao(i: SalvoItem) {
+    const av = avaliarPrazo({ tipo, ...i });
     return (
       <div
         key={i.id}
@@ -100,6 +134,9 @@ export function SegmentDashboard({
             <span className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-slate-500">
               {i.assunto}
             </span>
+            <span className="mt-1.5 flex flex-wrap items-center gap-1">
+              {badgePrazo(i)}
+            </span>
           </Link>
           <button
             type="button"
@@ -111,9 +148,19 @@ export function SegmentDashboard({
             <Icon name="trash" className="h-3.5 w-3.5" />
           </button>
         </div>
+        {tipo === "notificacao" && av.estado === "vencido" ? (
+          <div className="mt-2">
+            <Link
+              href={`/multa?novo=1&origem=${i.id}`}
+              className="btn btn-brand btn-sm w-full !py-1 !text-[11px]"
+            >
+              <Icon name="gavel" className="h-3 w-3" /> Aplicar multa →
+            </Link>
+          </div>
+        ) : null}
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
           <span className="text-[10.5px] text-slate-400">
-            {dataCurta(i.criadoEm)}
+            {i.enviadoEm ? `Env. ${dataCurta(i.enviadoEm)}` : dataCurta(i.criadoEm)}
             {tipo === "multa" && i.valor ? ` · ${i.valor}` : ""}
           </span>
           <select
@@ -173,6 +220,23 @@ export function SegmentDashboard({
         </p>
       ) : (
         <div className="p-4">
+          {vencidos.length > 0 ? (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] text-red-700">
+              <div className="flex items-center gap-2">
+                <Icon name="alert" className="h-4 w-4 shrink-0" />
+                <span>
+                  <strong>{vencidos.length}</strong>{" "}
+                  {tipo === "notificacao"
+                    ? "notificação(ões) com prazo de defesa vencido — pronta(s) para avaliar aplicação de multa."
+                    : "multa(s) com prazo de recurso vencido — pronta(s) para cobrança definitiva."}
+                </span>
+              </div>
+              <Link href="/controle?prazo=vencido" className="btn btn-danger btn-sm">
+                Abrir controle e alertas →
+              </Link>
+            </div>
+          ) : null}
+
           {/* Indicadores */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-xl border border-line bg-paper/60 p-3">
@@ -299,7 +363,7 @@ export function SegmentDashboard({
                 <table className="w-full border-collapse text-[12px]">
                   <thead>
                     <tr className="bg-paper/70 text-left">
-                      {["Protocolo", "Condomínio / unidade", "Assunto", "Criado em", "Status", ""].map(
+                      {["Protocolo", "Condomínio / unidade", "Assunto", "Envio / Prazo", "Status", ""].map(
                         (h) => (
                           <th
                             key={h}
@@ -328,7 +392,15 @@ export function SegmentDashboard({
                           ) : null}
                         </td>
                         <td className="border-b border-line px-3 py-2 text-slate-500">
-                          {dataCurta(i.criadoEm)}
+                          <span className="block text-[11px]">
+                            {i.enviadoEm ? `Env. ${dataCurta(i.enviadoEm)}` : `Criado ${dataCurta(i.criadoEm)}`}
+                          </span>
+                          {i.prazoLimite && tipo !== "comunicado" ? (
+                            <span className="block text-[10.5px] text-slate-400">
+                              Limite: {dataCurta(i.prazoLimite)}
+                            </span>
+                          ) : null}
+                          <span className="mt-0.5 block">{badgePrazo(i)}</span>
                         </td>
                         <td className="border-b border-line px-3 py-2">
                           <select

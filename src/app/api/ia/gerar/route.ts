@@ -50,6 +50,7 @@ export async function POST(req: Request) {
       const [c] = await db
         .select({
           nome: condominios.nome,
+          tipoEntidade: condominios.tipoEntidade,
           cnpj: condominios.cnpj,
           endereco: condominios.endereco,
           cidade: condominios.cidade,

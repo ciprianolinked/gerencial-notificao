@@ -10,6 +10,7 @@ const COMANDOS = [
   `CREATE TABLE IF NOT EXISTS "public"."condominios" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "nome" text NOT NULL,
+  "tipo_entidade" text DEFAULT 'condominio' NOT NULL,
   "cnpj" text,
   "endereco" text,
   "cidade" text,
@@ -55,20 +56,34 @@ const COMANDOS = [
   "assunto" text DEFAULT '' NOT NULL,
   "status" text DEFAULT 'rascunho' NOT NULL,
   "enviado_em" timestamp with time zone,
+  "prazo_dias" integer,
+  "prazo_limite" timestamp with time zone,
+  "meio_envio" text,
+  "situacao_recurso" text DEFAULT 'aguardando' NOT NULL,
+  "observacao_envio" text,
+  "alerta_enviado_em" timestamp with time zone,
   "dados" jsonb NOT NULL,
   "criado_em" timestamp with time zone DEFAULT now() NOT NULL,
   "atualizado_em" timestamp with time zone DEFAULT now() NOT NULL,
   CONSTRAINT "documentos_emitidos_condominio_id_condominios_id_fk" FOREIGN KEY ("condominio_id") REFERENCES "public"."condominios"("id") ON DELETE set null ON UPDATE no action
 );`,
   // Colunas incluídas em versões posteriores (bancos criados por versões antigas do sistema).
+  `ALTER TABLE "public"."condominios" ADD COLUMN IF NOT EXISTS "tipo_entidade" text DEFAULT 'condominio' NOT NULL;`,
   `ALTER TABLE "public"."condominios" ADD COLUMN IF NOT EXISTS "logo" bytea;`,
   `ALTER TABLE "public"."condominios" ADD COLUMN IF NOT EXISTS "logo_mime" text;`,
   `ALTER TABLE "public"."condominios" ADD COLUMN IF NOT EXISTS "logo_em" timestamp with time zone;`,
   `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "status" text DEFAULT 'rascunho' NOT NULL;`,
   `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "enviado_em" timestamp with time zone;`,
+  `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "prazo_dias" integer;`,
+  `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "prazo_limite" timestamp with time zone;`,
+  `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "meio_envio" text;`,
+  `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "situacao_recurso" text DEFAULT 'aguardando' NOT NULL;`,
+  `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "observacao_envio" text;`,
+  `ALTER TABLE "public"."documentos_emitidos" ADD COLUMN IF NOT EXISTS "alerta_enviado_em" timestamp with time zone;`,
   `CREATE INDEX IF NOT EXISTS "condominio_documentos_condominio_idx" ON "public"."condominio_documentos" USING btree ("condominio_id");`,
   `CREATE INDEX IF NOT EXISTS "documentos_emitidos_tipo_idx" ON "public"."documentos_emitidos" USING btree ("tipo");`,
   `CREATE INDEX IF NOT EXISTS "documentos_emitidos_condominio_idx" ON "public"."documentos_emitidos" USING btree ("condominio_id");`,
+  `CREATE INDEX IF NOT EXISTS "documentos_emitidos_prazo_idx" ON "public"."documentos_emitidos" USING btree ("prazo_limite");`,
 ];
 
 /** Script completo (pode ser executado mais de uma vez sem perder dados). */
@@ -85,12 +100,16 @@ export const SQL_VERIFICAR_ESQUEMA = `SELECT count(*)::int AS n
 FROM information_schema.columns
 WHERE table_schema = 'public'
   AND (table_name, column_name) IN (
+    ('condominios', 'tipo_entidade'),
     ('condominios', 'logo_em'),
     ('condominio_documentos', 'aviso'),
     ('documentos_emitidos', 'status'),
     ('documentos_emitidos', 'enviado_em'),
+    ('documentos_emitidos', 'prazo_limite'),
+    ('documentos_emitidos', 'situacao_recurso'),
+    ('documentos_emitidos', 'alerta_enviado_em'),
     ('modelos_padrao', 'origem'),
     ('configuracoes', 'valor')
   )`;
 
-export const COLUNAS_VERIFICADAS = 6;
+export const COLUNAS_VERIFICADAS = 10;

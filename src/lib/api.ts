@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { descreverErroBanco, ehErroDeBanco } from "./banco";
+import { EmailConfigError } from "./email";
 import { IaError } from "./gemini";
 
 export function erro(mensagem: string, status = 400) {
@@ -8,6 +9,7 @@ export function erro(mensagem: string, status = 400) {
 
 export function erroDeExcecao(e: unknown) {
   if (e instanceof IaError) return erro(e.message, e.status);
+  if (e instanceof EmailConfigError) return erro(e.message, e.status);
   if (ehErroDeBanco(e)) {
     const d = descreverErroBanco(e);
     console.error("[banco]", e);

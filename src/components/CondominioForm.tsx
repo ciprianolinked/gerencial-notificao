@@ -3,10 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { prepararLogo } from "@/lib/imagens";
+import type { TipoEntidade } from "@/lib/types";
+import { inferirTipoEntidade } from "@/lib/types";
 import { Icon, Spinner } from "./Icon";
 
 export type CondominioValores = {
   nome: string;
+  tipoEntidade: TipoEntidade;
   cnpj: string;
   endereco: string;
   cidade: string;
@@ -18,6 +21,7 @@ export type CondominioValores = {
 
 const VAZIO: CondominioValores = {
   nome: "",
+  tipoEntidade: "condominio",
   cnpj: "",
   endereco: "",
   cidade: "",
@@ -69,9 +73,11 @@ export function CondominioForm({
         return;
       }
       const d = j.dados as Partial<CondominioValores>;
+      const novoNome = d.nome || v.nome;
       setV((s) => ({
         ...s,
-        nome: d.nome || s.nome,
+        nome: novoNome,
+        tipoEntidade: inferirTipoEntidade(novoNome),
         cnpj: d.cnpj || s.cnpj,
         endereco: d.endereco ?? s.endereco,
         cidade: d.cidade ?? s.cidade,
@@ -214,18 +220,44 @@ export function CondominioForm({
 
   return (
     <form onSubmit={enviar} className="grid gap-3 sm:grid-cols-6">
-      <div className="sm:col-span-4">
+      <div className="sm:col-span-3">
         <label className="label" htmlFor="c-nome">
-          Nome do condomínio *
+          Nome do condomínio / associação *
         </label>
         <input
           id="c-nome"
           required
           className="field"
           value={v.nome}
-          onChange={set("nome")}
-          placeholder="Condomínio Residencial Alta Vista"
+          onChange={(e) => {
+            const nome = e.target.value;
+            setV((s) => ({
+              ...s,
+              nome,
+              tipoEntidade: !editando ? inferirTipoEntidade(nome) : s.tipoEntidade,
+            }));
+          }}
+          placeholder="Condomínio Residencial Alta Vista ou Associação..."
         />
+      </div>
+      <div className="sm:col-span-1">
+        <label className="label" htmlFor="c-tipo">
+          Tipo *
+        </label>
+        <select
+          id="c-tipo"
+          className="field"
+          value={v.tipoEntidade}
+          onChange={(e) =>
+            setV((s) => ({
+              ...s,
+              tipoEntidade: e.target.value === "associacao" ? "associacao" : "condominio",
+            }))
+          }
+        >
+          <option value="condominio">Condomínio</option>
+          <option value="associacao">Associação</option>
+        </select>
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="c-cnpj">

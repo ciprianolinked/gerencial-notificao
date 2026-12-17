@@ -2,16 +2,26 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { tamanhoLegivel } from "@/lib/format";
+import { dataCurta, tamanhoLegivel } from "@/lib/format";
 import { modeloFabrica } from "@/lib/modelos";
 import { assuntoEmCaixaDeFrase, normalizarDocumento } from "@/lib/padrao-documento";
-import type { DocData, StatusDoc, TipoDoc } from "@/lib/types";
 import {
+  avaliarPrazo,
+  calcularPrazoLimite,
+  extrairPrazoDias,
+  formatarDataInput,
+  parseDataInput,
+} from "@/lib/prazos";
+import type { DocData, SituacaoRecurso, StatusDoc, TipoDoc, TipoEntidade } from "@/lib/types";
+import {
+  MEIOS_ENVIO,
   SEGMENTOS,
+  SITUACOES_RECURSO,
   STATUS_DOC,
   assuntoDe,
   contarPendencias,
   destinatarioDe,
+  destinatarioPorEntidade,
   normalizarTexto,
   uid,
   unidadeDe,
@@ -26,6 +36,7 @@ import { SegmentDashboard } from "./SegmentDashboard";
 export type CondoOpt = {
   id: string;
   nome: string;
+  tipoEntidade: TipoEntidade;
   cnpj: string | null;
   endereco: string | null;
   cidade: string | null;
@@ -44,6 +55,13 @@ export type SalvoItem = {
   unidade: string;
   valor: string;
   status: StatusDoc;
+  enviadoEm: string | null;
+  prazoDias: number | null;
+  prazoLimite: string | null;
+  meioEnvio: string | null;
+  situacaoRecurso: SituacaoRecurso;
+  observacaoEnvio: string | null;
+  alertaEnviadoEm: string | null;
   criadoEm: string;
   atualizadoEm: string;
 };
@@ -64,7 +82,18 @@ type Props = {
   modeloPersonalizado: boolean;
   hoje: string;
   salvos: SalvoItem[];
-  inicial: { id: string; condominioId: string | null; status: StatusDoc; dados: DocData } | null;
+  inicial: {
+    id: string;
+    condominioId: string | null;
+    status: StatusDoc;
+    enviadoEm: string | null;
+    prazoDias: number | null;
+    prazoLimite: string | null;
+    meioEnvio: string;
+    situacaoRecurso: SituacaoRecurso;
+    observacaoEnvio: string;
+    dados: DocData;
+  } | null;
 };
 
 type AnaliseResp = {
@@ -73,13 +102,45 @@ type AnaliseResp = {
   documentosUsados: string[];
 };
 
-function aplicarCondo(d: DocData, c: CondoOpt): DocData {
-  return {
-    ...d,
-    condominio: c.nome,
-    condominioInfo: "",
-    local: c.cidade || d.local,
-  };
+function aplicarCondo(d: DocData, c: CondoOpt, tipo: TipoDoc): DocData {
+  const destPadrao = destinatarioPorEntidade(c.tipoEntidade);
+  const campos = d.campos.map((campo) => {
+    if (/^destinatarios?$/.test(normalizarTexto(campo.label))) {
+      const atual = campo.value.trim();
+      if (!atual || /^\[[^\]]+\]$/.test(atual) || /^(cond[oô]mino|associado)$/i.test(atual)) {
+        return { ...campo, label: "Destinatário", value: destPadrao };
+      }
+    }
+    return campo;
+  });
+
+  let saudacao = d.saudacao;
+  if (tipo === "comunicado") {
+    if (/^prezados\s+(cond[oô]minos|associados)\s+e\s+moradores,?$/i.test(saudacao.trim())) {
+      saudacao =
+        c.tipoEntidade === "associacao"
+          ? "Prezados associados e moradores,"
+          : "Prezados condôminos e moradores,";
+    }
+  } else if (/^prezado\(a\)\s+(cond[oô]mino|associado)\(a\),?$/i.test(saudacao.trim())) {
+    saudacao =
+      c.tipoEntidade === "associacao"
+        ? "Prezado(a) associado(a),"
+        : "Prezado(a) condômino(a),";
+  }
+
+  return normalizarDocumento(
+    {
+      ...d,
+      condominio: c.nome,
+      tipoEntidade: c.tipoEntidade,
+      condominioInfo: "",
+      local: c.cidade || d.local,
+      saudacao,
+      campos,
+    },
+    tipo,
+  );
 }
 
 const json = { "Content-Type": "application/json" };
@@ -101,13 +162,26 @@ export function SegmentWorkspace({
   const seg = SEGMENTOS[tipo];
 
   const [doc, setDoc] = useState<DocData>(inicial?.dados ?? modelo);
-  const [docId, setDocId] = useState<string | null>(inicial?.id ?? null);
+  const [docId, setDocId] = useState<string | null>(inicial?.id ? inicial.id : null);
   const [status, setStatus] = useState<StatusDoc>(inicial?.status ?? "rascunho");
+  const [enviadoEm, setEnviadoEm] = useState<string>(formatarDataInput(inicial?.enviadoEm ?? null));
+  const [prazoDias, setPrazoDias] = useState<string>(() => {
+    if (tipo === "comunicado") return "";
+    const dias = inicial?.prazoDias ?? extrairPrazoDias(inicial?.dados ?? modelo, tipo);
+    return dias !== null ? String(dias) : "";
+  });
+  const [prazoLimite, setPrazoLimite] = useState<string>(formatarDataInput(inicial?.prazoLimite ?? null));
+  const [meioEnvio, setMeioEnvio] = useState<string>(inicial?.meioEnvio ?? "");
+  const [situacaoRecurso, setSituacaoRecurso] = useState<SituacaoRecurso>(
+    inicial?.situacaoRecurso ?? (tipo === "comunicado" ? "informativo" : "aguardando"),
+  );
+  const [observacaoEnvio, setObservacaoEnvio] = useState<string>(inicial?.observacaoEnvio ?? "");
   const [condominioId, setCondominioId] = useState<string>(inicial?.condominioId ?? "");
   const [modeloAtual, setModeloAtual] = useState<DocData>(modelo);
   const [personalizado, setPersonalizado] = useState(modeloPersonalizado);
   const [lista, setLista] = useState<SalvoItem[]>(salvos);
   const [alterado, setAlterado] = useState(false);
+  const [fotosDaSessao, setFotosDaSessao] = useState(false);
 
   const [docsInfo, setDocsInfo] = useState<{ id: string; docs: DocInfo[] } | null>(null);
   const [excluidos, setExcluidos] = useState<Set<string>>(new Set());
@@ -141,6 +215,8 @@ export function SegmentWorkspace({
   }, []);
 
   const alterar = useCallback((patch: Partial<DocData>) => {
+    if (patch.imagens && patch.imagens.length > 0) setFotosDaSessao(true);
+    if (patch.imagens && patch.imagens.length === 0) setFotosDaSessao(false);
     setDoc((d) => ({ ...d, ...patch }));
     setAlterado(true);
   }, []);
@@ -185,7 +261,20 @@ export function SegmentWorkspace({
     return () => ctrl.abort();
   }, [condominioId, unidadeAtual]);
 
-  function itemDe(d: DocData, id: string, numero: string, st: StatusDoc): SalvoItem {
+  function itemDe(
+    d: DocData,
+    id: string,
+    numero: string,
+    st: StatusDoc,
+    meta?: {
+      enviadoEm?: string | null;
+      prazoDias?: number | null;
+      prazoLimite?: string | null;
+      meioEnvio?: string | null;
+      situacaoRecurso?: SituacaoRecurso;
+      observacaoEnvio?: string | null;
+    },
+  ): SalvoItem {
     const antigo = lista.find((x) => x.id === id);
     return {
       id,
@@ -196,6 +285,17 @@ export function SegmentWorkspace({
       unidade: unidadeDe(d),
       valor: d.destaque.ativo ? d.destaque.value : "",
       status: st,
+      enviadoEm: meta?.enviadoEm !== undefined ? meta.enviadoEm : antigo?.enviadoEm ?? null,
+      prazoDias: meta?.prazoDias !== undefined ? meta.prazoDias : antigo?.prazoDias ?? null,
+      prazoLimite: meta?.prazoLimite !== undefined ? meta.prazoLimite : antigo?.prazoLimite ?? null,
+      meioEnvio: meta?.meioEnvio !== undefined ? meta.meioEnvio : antigo?.meioEnvio ?? null,
+      situacaoRecurso:
+        meta?.situacaoRecurso ??
+        antigo?.situacaoRecurso ??
+        (tipo === "comunicado" ? "informativo" : "aguardando"),
+      observacaoEnvio:
+        meta?.observacaoEnvio !== undefined ? meta.observacaoEnvio : antigo?.observacaoEnvio ?? null,
+      alertaEnviadoEm: antigo?.alertaEnviadoEm ?? null,
       criadoEm: antigo?.criadoEm ?? new Date().toISOString(),
       atualizadoEm: new Date().toISOString(),
     };
@@ -207,7 +307,7 @@ export function SegmentWorkspace({
     setAnalise(null);
     const c = condominios.find((x) => x.id === id);
     if (c) {
-      setDoc((d) => aplicarCondo(d, c));
+      setDoc((d) => aplicarCondo(d, c, tipo));
       setAlterado(true);
     }
   }
@@ -216,10 +316,23 @@ export function SegmentWorkspace({
     if (alterado && !window.confirm("Descartar as alterações não salvas e começar um novo documento?")) {
       return;
     }
-    const base = { ...modeloAtual, data: hoje, numero: "" };
-    setDoc(condoSelecionado ? aplicarCondo(base, condoSelecionado) : base);
+    const base: DocData = {
+      ...modeloAtual,
+      data: hoje,
+      numero: "",
+      imagens: [],
+      galeria: { titulo: "", posicao: "fim" },
+    };
+    setDoc(condoSelecionado ? aplicarCondo(base, condoSelecionado, tipo) : base);
     setDocId(null);
     setStatus("rascunho");
+    setEnviadoEm("");
+    setPrazoDias(tipo === "comunicado" ? "" : tipo === "notificacao" ? "5" : "10");
+    setPrazoLimite("");
+    setMeioEnvio("");
+    setSituacaoRecurso(tipo === "comunicado" ? "informativo" : "aguardando");
+    setObservacaoEnvio("");
+    setFotosDaSessao(false);
     setAlterado(false);
     setAnterior(null);
     setIaInfo(null);
@@ -232,6 +345,9 @@ export function SegmentWorkspace({
     setIaCarregando(true);
     setIaErro(null);
     try {
+      // Em notificações e multas, a IA gera rascunho sempre sem imagens antigas.
+      // Em comunicados, só mantém fotos que o usuário anexou nesta sessão.
+      const manterFotosComunicado = tipo === "comunicado" && fotosDaSessao && doc.imagens.length > 0;
       const r = await fetch("/api/ia/gerar", {
         method: "POST",
         headers: json,
@@ -242,11 +358,12 @@ export function SegmentWorkspace({
           dados: dadosIA,
           doc: { ...doc, logoDataUrl: "", imagens: [] },
           documentoIds: condominioId ? docsUsaveis.map((d) => d.id) : undefined,
-          // Só rótulos e legendas: as fotos em si não vão para a IA.
-          imagens: doc.imagens.map((img, i) => ({
-            rotulo: `FOTO ${i + 1}`,
-            legendaAtual: img.legenda,
-          })),
+          imagens: manterFotosComunicado
+            ? doc.imagens.map((img, i) => ({
+                rotulo: `FOTO ${i + 1}`,
+                legendaAtual: img.legenda,
+              }))
+            : [],
         }),
       });
       const j = await r.json();
@@ -262,15 +379,19 @@ export function SegmentWorkspace({
       };
       const permitirNormas = j.permiteNormasComunicado === true;
       setAnterior(doc);
+      let prazoSugerido: number | null = null;
       setDoc((d) => {
         const legendas = res.legendas ?? [];
-        const imagens = d.imagens.map((img, i) => {
-          const sugestao = legendas.find((l) => l.rotulo === `FOTO ${i + 1}`);
-          return sugestao ? { ...img, legenda: sugestao.legenda } : img;
-        });
-        return normalizarDocumento(
+        const imagens = manterFotosComunicado
+          ? d.imagens.map((img, i) => {
+              const sugestao = legendas.find((l) => l.rotulo === `FOTO ${i + 1}`);
+              return sugestao ? { ...img, legenda: sugestao.legenda } : img;
+            })
+          : [];
+        const atualizado = normalizarDocumento(
           {
             ...d,
+            tipoEntidade: condoSelecionado?.tipoEntidade ?? d.tipoEntidade,
             titulo: res.titulo ?? d.titulo,
             subtitulo: res.subtitulo ?? d.subtitulo,
             campos: res.campos ?? d.campos,
@@ -278,13 +399,26 @@ export function SegmentWorkspace({
             saudacao: res.saudacao ?? d.saudacao,
             corpo: res.corpo ?? d.corpo,
             imagens,
-            galeria: { titulo: res.galeria?.titulo ?? d.galeria.titulo, posicao: "fim" },
+            galeria: {
+              titulo: manterFotosComunicado ? (res.galeria?.titulo ?? d.galeria.titulo) : "",
+              posicao: "fim",
+            },
             normasSolicitadas: permitirNormas,
           },
           tipo,
           { permitirNormasComunicado: permitirNormas },
         );
+        prazoSugerido = extrairPrazoDias(atualizado, tipo);
+        return atualizado;
       });
+      if (!manterFotosComunicado) setFotosDaSessao(false);
+      if (tipo !== "comunicado" && prazoSugerido !== null) {
+        setPrazoDias(String(prazoSugerido));
+        if (enviadoEm) {
+          const dt = parseDataInput(enviadoEm);
+          if (dt) setPrazoLimite(formatarDataInput(calcularPrazoLimite(dt, prazoSugerido)));
+        }
+      }
       setAlterado(true);
       setIaInfo({
         fundamentos: res.fundamentos ?? [],
@@ -371,10 +505,17 @@ export function SegmentWorkspace({
     setSalvando(true);
     try {
       const dadosSalvar = normalizarDocumento(doc, tipo);
+      const diasNum = prazoDias.trim() !== "" && Number.isFinite(Number(prazoDias)) ? Number(prazoDias) : null;
       const payload = JSON.stringify({
         tipo,
         condominioId: condominioId || null,
         status,
+        enviadoEm: enviadoEm || null,
+        prazoDias: tipo === "comunicado" ? null : diasNum,
+        prazoLimite: tipo === "comunicado" ? null : prazoLimite || null,
+        meioEnvio: meioEnvio || null,
+        situacaoRecurso,
+        observacaoEnvio: observacaoEnvio || null,
         dados: dadosSalvar,
       });
       const r = await fetch(docId ? `/api/emitidos/${docId}` : "/api/emitidos", {
@@ -388,10 +529,24 @@ export function SegmentWorkspace({
         return;
       }
       const id = (j.id ?? docId) as string;
-      setDoc((d) => normalizarDocumento({ ...d, numero: j.numero }, tipo));
+      const atualizado = normalizarDocumento({ ...doc, numero: j.numero }, tipo);
+      setDoc(atualizado);
       setDocId(id);
+      if (j.enviadoEm) setEnviadoEm(formatarDataInput(j.enviadoEm));
+      if (j.prazoLimite) setPrazoLimite(formatarDataInput(j.prazoLimite));
+      if (typeof j.prazoDias === "number") setPrazoDias(String(j.prazoDias));
       setAlterado(false);
-      setLista((l) => [itemDe(normalizarDocumento({ ...doc, numero: j.numero }, tipo), id, j.numero, status), ...l.filter((x) => x.id !== id)]);
+      setLista((l) => [
+        itemDe(atualizado, id, j.numero, status, {
+          enviadoEm: j.enviadoEm ?? null,
+          prazoDias: j.prazoDias ?? null,
+          prazoLimite: j.prazoLimite ?? null,
+          meioEnvio: j.meioEnvio ?? null,
+          situacaoRecurso: j.situacaoRecurso ?? situacaoRecurso,
+          observacaoEnvio: j.observacaoEnvio ?? null,
+        }),
+        ...l.filter((x) => x.id !== id),
+      ]);
       window.history.replaceState(null, "", `/${seg.slug}?id=${id}`);
       avisar("ok", `${seg.nome} ${j.numero} salva.`);
     } catch {
@@ -411,9 +566,30 @@ export function SegmentWorkspace({
         headers: json,
         body: JSON.stringify({ status: novo }),
       });
+      const j = await r.json().catch(() => null);
       if (!r.ok) {
         setLista(antes);
         avisar("erro", "Não foi possível alterar o status.");
+        return;
+      }
+      if (j) {
+        setLista((l) =>
+          l.map((i) =>
+            i.id === id
+              ? {
+                  ...i,
+                  status: novo,
+                  enviadoEm: j.enviadoEm ?? null,
+                  prazoDias: j.prazoDias ?? i.prazoDias,
+                  prazoLimite: j.prazoLimite ?? null,
+                }
+              : i,
+          ),
+        );
+        if (id === docId) {
+          setEnviadoEm(formatarDataInput(j.enviadoEm ?? null));
+          setPrazoLimite(formatarDataInput(j.prazoLimite ?? null));
+        }
       }
     } catch {
       setLista(antes);
@@ -430,10 +606,15 @@ export function SegmentWorkspace({
     }
     setLista((l) => l.filter((x) => x.id !== id));
     if (id === docId) {
-      const base = { ...modeloAtual, data: hoje, numero: "" };
-      setDoc(condoSelecionado ? aplicarCondo(base, condoSelecionado) : base);
+      const base: DocData = { ...modeloAtual, data: hoje, numero: "", imagens: [], galeria: { titulo: "", posicao: "fim" } };
+      setDoc(condoSelecionado ? aplicarCondo(base, condoSelecionado, tipo) : base);
       setDocId(null);
       setStatus("rascunho");
+      setEnviadoEm("");
+      setPrazoLimite("");
+      setMeioEnvio("");
+      setSituacaoRecurso(tipo === "comunicado" ? "informativo" : "aguardando");
+      setObservacaoEnvio("");
       setAlterado(false);
       window.history.replaceState(null, "", `/${seg.slug}?novo=1`);
     }
@@ -491,18 +672,24 @@ export function SegmentWorkspace({
     ) {
       return;
     }
+    const semImagens: DocData = {
+      ...doc,
+      numero: "",
+      imagens: [],
+      galeria: { titulo: "", posicao: "fim" },
+    };
     const r = await fetch(`/api/modelos/${tipo}`, {
       method: "PUT",
       headers: json,
-      body: JSON.stringify({ dados: doc }),
+      body: JSON.stringify({ dados: semImagens }),
     });
     if (!r.ok) {
       avisar("erro", "Não foi possível salvar o modelo padrão.");
       return;
     }
-    setModeloAtual(normalizarDocumento({ ...doc, numero: "" }, tipo));
+    setModeloAtual(normalizarDocumento(semImagens, tipo));
     setPersonalizado(true);
-    avisar("ok", "Modelo padrão atualizado.");
+    avisar("ok", "Modelo padrão atualizado (sem fotos anexadas).");
   }
 
   async function restaurarFabrica() {
@@ -517,7 +704,7 @@ export function SegmentWorkspace({
     const fabrica = modeloFabrica(tipo, hoje);
     setModeloAtual(fabrica);
     setPersonalizado(false);
-    setDoc(condoSelecionado ? aplicarCondo(fabrica, condoSelecionado) : fabrica);
+    setDoc(condoSelecionado ? aplicarCondo(fabrica, condoSelecionado, tipo) : fabrica);
     setDocId(null);
     setStatus("rascunho");
     setAlterado(false);
@@ -669,6 +856,184 @@ export function SegmentWorkspace({
               </div>
             ) : null}
           </div>
+
+          {/* Controle de envio e prazo */}
+          {(() => {
+            const av = avaliarPrazo({
+              tipo,
+              status,
+              enviadoEm: parseDataInput(enviadoEm),
+              prazoLimite: parseDataInput(prazoLimite),
+              situacaoRecurso,
+            });
+            const corBadge =
+              av.estado === "vencido"
+                ? "bg-red-50 text-red-700 border-red-200"
+                : av.estado === "vence_hoje" || av.estado === "vence_breve"
+                  ? "bg-brand-soft text-brand-dark border-brand/40"
+                  : av.estado === "no_prazo" || av.estado === "concluido"
+                    ? "bg-success-soft text-success border-success/20"
+                    : "bg-paper text-slate-600 border-line";
+            return (
+              <div className="card p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[14px] font-extrabold text-ink">Controle de envio e prazo</h2>
+                  <Link href="/controle" className="text-[11px] font-bold text-brand-dark hover:underline">
+                    Painel geral →
+                  </Link>
+                </div>
+                <div className={`mt-2 rounded-lg border px-2.5 py-2 text-[11.5px] ${corBadge}`}>
+                  <p className="font-bold">{av.rotulo}</p>
+                  <p className="mt-0.5 text-[11px] opacity-85">{av.acaoSugerida}</p>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="label" htmlFor="ctrl-data-envio">
+                      Data de envio
+                    </label>
+                    <input
+                      id="ctrl-data-envio"
+                      type="date"
+                      className="field !py-1.5 !text-[12.5px]"
+                      value={enviadoEm}
+                      onChange={(e) => {
+                        const novaData = e.target.value;
+                        setEnviadoEm(novaData);
+                        if (novaData && status !== "enviado") setStatus("enviado");
+                        if (novaData && tipo !== "comunicado") {
+                          const dias = Number(prazoDias);
+                          const dt = parseDataInput(novaData);
+                          if (dt && Number.isFinite(dias) && dias >= 0) {
+                            setPrazoLimite(formatarDataInput(calcularPrazoLimite(dt, dias)));
+                          }
+                        } else if (!novaData) {
+                          setPrazoLimite("");
+                        }
+                        setAlterado(true);
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="ctrl-meio">
+                      Meio de envio
+                    </label>
+                    <select
+                      id="ctrl-meio"
+                      className="field !py-1.5 !text-[12.5px]"
+                      value={meioEnvio}
+                      onChange={(e) => {
+                        setMeioEnvio(e.target.value);
+                        setAlterado(true);
+                      }}
+                    >
+                      <option value="">Selecione…</option>
+                      {MEIOS_ENVIO.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {tipo !== "comunicado" ? (
+                    <>
+                      <div>
+                        <label className="label" htmlFor="ctrl-prazo-dias">
+                          Prazo recurso (dias)
+                        </label>
+                        <input
+                          id="ctrl-prazo-dias"
+                          type="number"
+                          min={0}
+                          max={365}
+                          className="field !py-1.5 !text-[12.5px]"
+                          value={prazoDias}
+                          placeholder={tipo === "notificacao" ? "5" : "10"}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPrazoDias(val);
+                            const dias = Number(val);
+                            const dt = parseDataInput(enviadoEm);
+                            if (dt && val.trim() !== "" && Number.isFinite(dias) && dias >= 0) {
+                              setPrazoLimite(formatarDataInput(calcularPrazoLimite(dt, dias)));
+                            }
+                            setAlterado(true);
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="ctrl-prazo-limite">
+                          Data limite recurso
+                        </label>
+                        <input
+                          id="ctrl-prazo-limite"
+                          type="date"
+                          className="field !py-1.5 !text-[12.5px]"
+                          value={prazoLimite}
+                          onChange={(e) => {
+                            setPrazoLimite(e.target.value);
+                            setAlterado(true);
+                          }}
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="label" htmlFor="ctrl-situacao">
+                          Situação do acompanhamento
+                        </label>
+                        <select
+                          id="ctrl-situacao"
+                          className="field !py-1.5 !text-[12.5px]"
+                          value={situacaoRecurso}
+                          onChange={(e) => {
+                            setSituacaoRecurso(e.target.value as SituacaoRecurso);
+                            setAlterado(true);
+                          }}
+                        >
+                          {SITUACOES_RECURSO.filter((s) => s.id !== "informativo").map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  ) : null}
+
+                  <div className="col-span-2">
+                    <label className="label" htmlFor="ctrl-obs">
+                      Observação do envio / recurso
+                    </label>
+                    <input
+                      id="ctrl-obs"
+                      className="field !py-1.5 !text-[12.5px]"
+                      value={observacaoEnvio}
+                      placeholder="Ex.: Enviado por e-mail ao proprietário / defesa recebida em..."
+                      onChange={(e) => {
+                        setObservacaoEnvio(e.target.value);
+                        setAlterado(true);
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {tipo === "notificacao" && docId && av.estado === "vencido" ? (
+                  <Link
+                    href={`/multa?novo=1&origem=${docId}`}
+                    className="btn btn-brand btn-sm mt-3 w-full"
+                  >
+                    <Icon name="gavel" className="h-3.5 w-3.5" /> Prazo vencido — Aplicar multa agora
+                  </Link>
+                ) : null}
+                {prazoLimite && tipo !== "comunicado" ? (
+                  <p className="mt-2 text-[10.5px] leading-snug text-slate-500">
+                    Limite em <strong>{dataCurta(parseDataInput(prazoLimite))}</strong>. Vencidos são
+                    alertados por e-mail para <span className="font-mono">contato@gerencialcond.com.br</span>.
+                  </p>
+                ) : null}
+              </div>
+            );
+          })()}
 
           {/* IA */}
           <div className="card p-4">

@@ -6,11 +6,20 @@ import {
   normalizarDocumento,
   pedidoExplicitoDeNormas,
 } from "./padrao-documento";
-import type { DocData, TipoDoc } from "./types";
-import { SEGMENTOS, normalizarTexto, uid } from "./types";
+import type { DocData, TipoDoc, TipoEntidade } from "./types";
+import {
+  SEGMENTOS,
+  destinatarioPorEntidade,
+  entidadeLabel,
+  inferirTipoEntidade,
+  isTipoEntidade,
+  normalizarTexto,
+  uid,
+} from "./types";
 
 export type CondominioCtx = {
   nome: string;
+  tipoEntidade?: string | null;
   cnpj: string | null;
   endereco: string | null;
   cidade: string | null;
@@ -59,7 +68,7 @@ const SISTEMA = `Você é redator(a) sênior da Gerencial Governança ADM & Gest
 
 REGRAS OBRIGATÓRIAS
 1. Use SOMENTE os fatos fornecidos pelo usuário. Nunca invente nomes, datas, valores, artigos, protocolos ou fatos. Informação ausente fica entre colchetes, por exemplo [data da ocorrência].
-2. Siga a estrutura do MODELO PADRÃO recebido, adaptando o conteúdo ao caso. Não crie campo "Destinatário" nem "Destinatários" no quadro de identificação.
+2. Siga a estrutura do MODELO PADRÃO recebido, adaptando o conteúdo ao caso. Em notificações e multas, mantenha o campo "Destinatário" logo ANTES de "Unidade", preenchido com "Condômino" (para condomínio) ou "Associado" (para associação) — e adicione o nome se o usuário tiver informado. Em comunicados, não crie campo "Destinatário".
 3. O valor do campo "Assunto" (e "Infração", quando existir) deve ter apenas a primeira palavra com inicial maiúscula; as demais palavras em minúsculas.
 4. Em multas, preencha o valor somente se o usuário informou ou se os documentos o definem objetivamente. Caso contrário, mantenha [valor].
 5. Em notificações e multas, assegure contraditório, ampla defesa e prazos.
@@ -99,8 +108,17 @@ export async function redigirDocumento(input: {
           .join("\n\n")
       : "(Nenhum documento com texto foi enviado para este condomínio. Não cite artigos: use [art. __] e avise em \"alertas\".)";
 
-  // No documento, o bloco do condomínio mostra apenas o nome.
-  const blocoCondo = input.condominio?.nome ?? "(condomínio não selecionado)";
+  const tipoEntidade: TipoEntidade = isTipoEntidade(input.condominio?.tipoEntidade)
+    ? input.condominio.tipoEntidade
+    : isTipoEntidade(input.doc.tipoEntidade)
+      ? input.doc.tipoEntidade
+      : inferirTipoEntidade(input.condominio?.nome ?? input.doc.condominio);
+  const labelEntidade = entidadeLabel(tipoEntidade);
+  const destPadrao = destinatarioPorEntidade(tipoEntidade);
+  // No documento, o bloco do condomínio/associação mostra apenas o nome.
+  const blocoCondo = input.condominio?.nome
+    ? `${input.condominio.nome} (Tipo: ${labelEntidade} — usar "${destPadrao}" como Destinatário)`
+    : "(condomínio não selecionado)";
   const regrasSegmento = informativo
     ? `MODO INFORMATIVO DO COMUNICADO
 - O texto deve ser apenas informativo, com base no relato e nos dados do usuário.
@@ -124,7 +142,7 @@ export async function redigirDocumento(input: {
     titulo: input.doc.titulo,
     subtitulo: input.doc.subtitulo,
     campos: input.doc.campos
-      .filter((x) => !/^destinatarios?$/.test(normalizarTexto(x.label)))
+      .filter((x) => !(input.tipo === "comunicado" && /^destinatarios?$/.test(normalizarTexto(x.label))))
       .map((x) => ({
         label: x.label,
         value: /^(assunto|infracao)$/.test(normalizarTexto(x.label))
@@ -239,6 +257,7 @@ ESQUEMA DA RESPOSTA (JSON)
   const normalizado = normalizarDocumento(
     {
       ...input.doc,
+      tipoEntidade,
       titulo: s(j.titulo) ?? input.doc.titulo,
       subtitulo: input.tipo === "comunicado" ? "" : s(j.subtitulo) ?? input.doc.subtitulo,
       campos: campos && campos.length ? campos : input.doc.campos,

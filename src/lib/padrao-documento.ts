@@ -1,5 +1,10 @@
-import type { DocData, TipoDoc } from "./types";
-import { normalizarTexto } from "./types";
+import type { Campo, DocData, TipoDoc, TipoEntidade } from "./types";
+import {
+  destinatarioPorEntidade,
+  inferirTipoEntidade,
+  isTipoEntidade,
+  normalizarTexto,
+} from "./types";
 
 export const NOME_GERENCIAL = "Gerencial Governança ADM & Gestão Condominial";
 export const FECHAMENTO_PADRAO = "Atenciosamente,";
@@ -146,6 +151,41 @@ export type OpcoesPadrao = { permitirNormasComunicado?: boolean };
  * Regras institucionais aplicadas em modelos, IA, leitura de salvos e gravação.
  * Não altera o arquivo original da logo nem as fotos anexadas.
  */
+/** Garante que Destinatário apareça antes de Unidade com "Condômino" ou "Associado". */
+function organizarDestinatarioAntesDeUnidade(
+  campos: Campo[],
+  tipo: TipoDoc,
+  tipoEntidade: TipoEntidade,
+): Campo[] {
+  if (tipo === "comunicado") return campos;
+  const padrao = destinatarioPorEntidade(tipoEntidade);
+  const idxDest = campos.findIndex((c) => /^destinatarios?$/.test(normalizarTexto(c.label)));
+  let destCampo: Campo;
+  const restantes = campos.filter((_, i) => i !== idxDest);
+
+  if (idxDest >= 0) {
+    const atual = campos[idxDest];
+    const valorLimpo = atual.value.trim();
+    const usarPadrao =
+      !valorLimpo ||
+      /^\[[^\]]+\]$/.test(valorLimpo) ||
+      /^(cond[oô]mino|associado)$/i.test(valorLimpo);
+    destCampo = {
+      ...atual,
+      label: "Destinatário",
+      value: usarPadrao ? padrao : atual.value,
+    };
+  } else {
+    destCampo = { id: "c1", label: "Destinatário", value: padrao };
+  }
+
+  const idxUnidade = restantes.findIndex((c) =>
+    /^(unidade|apartamento|apto|bloco|lote)$/.test(normalizarTexto(c.label)),
+  );
+  const pos = idxUnidade >= 0 ? idxUnidade : 0;
+  return [...restantes.slice(0, pos), destCampo, ...restantes.slice(pos)];
+}
+
 export function normalizarDocumento(
   doc: DocData,
   tipo: TipoDoc,
@@ -155,9 +195,12 @@ export function normalizarDocumento(
     tipo === "comunicado" && (opcoes.permitirNormasComunicado ?? doc.normasSolicitadas === true);
   const limpar = (texto: string) =>
     tipo === "comunicado" && !permitirNormas ? limparTextoInformativo(texto) : texto;
+  const tipoEntidade: TipoEntidade = isTipoEntidade(doc.tipoEntidade)
+    ? doc.tipoEntidade
+    : inferirTipoEntidade(doc.condominio);
 
-  const campos = doc.campos
-    .filter((c) => !/^destinatarios?$/.test(normalizarTexto(c.label)))
+  const camposLimpos = doc.campos
+    .filter((c) => !(tipo === "comunicado" && /^destinatarios?$/.test(normalizarTexto(c.label))))
     .filter((c) => !(tipo === "comunicado" && !permitirNormas && /^(fundamento|base legal|amparo legal)$/.test(normalizarTexto(c.label))))
     .map((c) => {
       const rotulo = normalizarTexto(c.label);
@@ -167,9 +210,12 @@ export function normalizarDocumento(
     })
     .filter((c) => c.label.trim() && (c.value.trim() || !mencionaNorma(doc.campos.find((x) => x.id === c.id)?.value ?? "")));
 
+  const campos = organizarDestinatarioAntesDeUnidade(camposLimpos, tipo, tipoEntidade);
+
   const titulo = limpar(doc.titulo).trim();
   return {
     ...doc,
+    tipoEntidade,
     titulo: tipo === "comunicado" && !permitirNormas && !titulo ? "COMUNICADO" : doc.titulo,
     subtitulo:
       tipo === "comunicado" &&

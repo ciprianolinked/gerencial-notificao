@@ -17,7 +17,7 @@ import {
   NOME_GERENCIAL,
 } from "@/lib/padrao-documento";
 import type { DocData, TipoDoc } from "@/lib/types";
-import { normalizarTexto, uid } from "@/lib/types";
+import { entidadeLabel, inferirTipoEntidade, isTipoEntidade, normalizarTexto, uid } from "@/lib/types";
 import { Icon, Spinner } from "./Icon";
 import { LogoCabecalho } from "./LogoCabecalho";
 
@@ -181,7 +181,16 @@ export function DocumentPaper({
             placeholder="Registro fotográfico"
             className="text-[7.5pt] font-bold uppercase tracking-[0.08em] text-[#6b6b7d]"
           />
-          <span className="no-print text-[10px] text-slate-400">Após o texto</span>
+          <div className="no-print flex items-center gap-2">
+            <span className="text-[10px] text-slate-400">Após o texto</span>
+            <button
+              type="button"
+              onClick={() => onChange({ imagens: [], galeria: { titulo: "", posicao: "fim" } })}
+              className="text-[10px] font-bold text-red-600 hover:underline"
+            >
+              Remover todas
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col" style={{ gap: `${FOTO_GAP_MM}mm` }}>
@@ -386,9 +395,13 @@ export function DocumentPaper({
         />
       </div>
 
-      {/* Condomínio */}
+      {/* Condomínio ou Associação */}
       <div className="mt-5 border-l-[3px] border-brand bg-paper px-4 py-2.5">
-        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#6b6b7d]">Condomínio</p>
+        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#6b6b7d]">
+          {entidadeLabel(
+            isTipoEntidade(doc.tipoEntidade) ? doc.tipoEntidade : inferirTipoEntidade(doc.condominio),
+          )}
+        </p>
         <Line
           value={doc.condominio}
           onChange={(v) => onChange({ condominio: v })}

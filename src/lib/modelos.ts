@@ -18,6 +18,7 @@ const base = (
   local: "[Cidade]",
   data: hoje,
   condominio: "[Nome do condomínio]",
+  tipoEntidade: "condominio",
   condominioInfo: "",
   rodape: RODAPE,
 });
@@ -30,6 +31,7 @@ export function modeloFabrica(tipo: TipoDoc, hoje: string): DocData {
       titulo: "NOTIFICAÇÃO",
       subtitulo: "Notificação por descumprimento de norma condominial",
       campos: [
+        { id: "c1", label: "Destinatário", value: "Condômino" },
         { id: "c2", label: "Unidade", value: "[Bloco / Apartamento]" },
         { id: "c3", label: "Assunto", value: "[Resumo da infração — ex.: perturbação do sossego]" },
         { id: "c4", label: "Data da ocorrência", value: "[dd/mm/aaaa]" },
@@ -55,6 +57,7 @@ export function modeloFabrica(tipo: TipoDoc, hoje: string): DocData {
       titulo: "COMUNICADO DE APLICAÇÃO DE MULTA",
       subtitulo: "Penalidade por infração às normas condominiais",
       campos: [
+        { id: "c1", label: "Destinatário", value: "Condômino" },
         { id: "c2", label: "Unidade", value: "[Bloco / Apartamento]" },
         { id: "c3", label: "Notificação anterior", value: "[Nº e data da notificação]" },
         { id: "c4", label: "Data da infração", value: "[dd/mm/aaaa]" },
@@ -102,7 +105,10 @@ export function modeloFabrica(tipo: TipoDoc, hoje: string): DocData {
   };
 }
 
-/** Une o modelo salvo ao de fábrica, preservando a data de hoje e as regras atuais. */
+/**
+ * Une o modelo salvo ao de fábrica, preservando a data de hoje e as regras atuais.
+ * Nunca herda imagens de documentos anteriores para um documento novo.
+ */
 export function resolverModelo(
   tipo: TipoDoc,
   salvo: unknown | null | undefined,
@@ -111,5 +117,14 @@ export function resolverModelo(
   const fabrica = modeloFabrica(tipo, hoje);
   if (!salvo) return fabrica;
   const m = sanitizeDoc(salvo, fabrica);
-  return normalizarDocumento({ ...m, numero: "", data: hoje }, tipo);
+  return normalizarDocumento(
+    {
+      ...m,
+      numero: "",
+      data: hoje,
+      imagens: [],
+      galeria: { titulo: "", posicao: "fim" },
+    },
+    tipo,
+  );
 }

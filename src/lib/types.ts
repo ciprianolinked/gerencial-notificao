@@ -2,6 +2,59 @@ export type TipoDoc = "notificacao" | "multa" | "comunicado";
 
 export const TIPOS: TipoDoc[] = ["notificacao", "multa", "comunicado"];
 
+export type TipoEntidade = "condominio" | "associacao";
+
+export function isTipoEntidade(v: unknown): v is TipoEntidade {
+  return v === "condominio" || v === "associacao";
+}
+
+export function inferirTipoEntidade(nome: string): TipoEntidade {
+  return /associa[cç][aã]o|associad[oa]/i.test(nome) ? "associacao" : "condominio";
+}
+
+export function destinatarioPorEntidade(tipo: TipoEntidade): "Condômino" | "Associado" {
+  return tipo === "associacao" ? "Associado" : "Condômino";
+}
+
+export function entidadeLabel(tipo: TipoEntidade): "Condomínio" | "Associação" {
+  return tipo === "associacao" ? "Associação" : "Condomínio";
+}
+
+export type SituacaoRecurso =
+  | "aguardando"
+  | "recurso_apresentado"
+  | "regularizado"
+  | "multa_aplicada"
+  | "encerrado"
+  | "informativo";
+
+export const SITUACOES_RECURSO: { id: SituacaoRecurso; label: string }[] = [
+  { id: "aguardando", label: "Aguardando prazo" },
+  { id: "recurso_apresentado", label: "Recurso / defesa apresentada" },
+  { id: "regularizado", label: "Regularizado" },
+  { id: "multa_aplicada", label: "Multa aplicada" },
+  { id: "encerrado", label: "Encerrado / cobrado" },
+  { id: "informativo", label: "Informativo" },
+];
+
+export function isSituacaoRecurso(v: unknown): v is SituacaoRecurso {
+  return SITUACOES_RECURSO.some((s) => s.id === v);
+}
+
+export function situacaoRecursoLabel(v: string): string {
+  return SITUACOES_RECURSO.find((s) => s.id === v)?.label ?? "Aguardando prazo";
+}
+
+export const MEIOS_ENVIO = [
+  "E-mail",
+  "GroupCOM",
+  "WhatsApp",
+  "Correios / AR",
+  "Entrega em mãos",
+  "Mural / Elevador",
+  "Outro",
+] as const;
+
 export type Campo = { id: string; label: string; value: string };
 
 export type Assinatura = { id: string; nome: string; cargo: string };
@@ -30,6 +83,7 @@ export type DocData = {
   local: string;
   data: string;
   condominio: string;
+  tipoEntidade: TipoEntidade;
   condominioInfo: string;
   campos: Campo[];
   destaque: Destaque;
@@ -199,6 +253,9 @@ export function sanitizeDoc(raw: unknown, base: DocData): DocData {
     local: str(r.local, base.local),
     data: str(r.data, base.data),
     condominio: str(r.condominio, base.condominio),
+    tipoEntidade: isTipoEntidade(r.tipoEntidade)
+      ? r.tipoEntidade
+      : inferirTipoEntidade(str(r.condominio, base.condominio)),
     condominioInfo: str(r.condominioInfo, base.condominioInfo),
     campos,
     destaque: {

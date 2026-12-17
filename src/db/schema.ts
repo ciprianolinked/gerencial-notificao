@@ -16,10 +16,11 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   },
 });
 
-/** Condomínios atendidos pela Gerencial. */
+/** Condomínios e associações atendidos pela Gerencial. */
 export const condominios = pgTable("condominios", {
   id: uuid("id").defaultRandom().primaryKey(),
   nome: text("nome").notNull(),
+  tipoEntidade: text("tipo_entidade").notNull().default("condominio"),
   cnpj: text("cnpj"),
   endereco: text("endereco"),
   cidade: text("cidade"),
@@ -54,7 +55,7 @@ export const condominioDocumentos = pgTable(
   (t) => [index("condominio_documentos_condominio_idx").on(t.condominioId)],
 );
 
-/** Notificações, multas e comunicados criados. */
+/** Notificações, multas e comunicados criados, com controle de envio e prazos. */
 export const documentosEmitidos = pgTable(
   "documentos_emitidos",
   {
@@ -68,6 +69,12 @@ export const documentosEmitidos = pgTable(
     assunto: text("assunto").notNull().default(""),
     status: text("status").notNull().default("rascunho"),
     enviadoEm: timestamp("enviado_em", { withTimezone: true }),
+    prazoDias: integer("prazo_dias"),
+    prazoLimite: timestamp("prazo_limite", { withTimezone: true }),
+    meioEnvio: text("meio_envio"),
+    situacaoRecurso: text("situacao_recurso").notNull().default("aguardando"),
+    observacaoEnvio: text("observacao_envio"),
+    alertaEnviadoEm: timestamp("alerta_enviado_em", { withTimezone: true }),
     dados: jsonb("dados").$type<DocData>().notNull(),
     criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true })
@@ -77,6 +84,7 @@ export const documentosEmitidos = pgTable(
   (t) => [
     index("documentos_emitidos_tipo_idx").on(t.tipo),
     index("documentos_emitidos_condominio_idx").on(t.condominioId),
+    index("documentos_emitidos_prazo_idx").on(t.prazoLimite),
   ],
 );
 
@@ -90,7 +98,7 @@ export const modelosPadrao = pgTable("modelos_padrao", {
     .notNull(),
 });
 
-/** Configurações simples (chave/valor), como a chave da IA. */
+/** Configurações simples (chave/valor), como a chave da IA e o e-mail de alertas. */
 export const configuracoes = pgTable("configuracoes", {
   chave: text("chave").primaryKey(),
   valor: text("valor").notNull(),

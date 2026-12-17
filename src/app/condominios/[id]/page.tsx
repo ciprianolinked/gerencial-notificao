@@ -30,6 +30,7 @@ export default async function CondominioPage({ params }: { params: Promise<{ id:
     .select({
       id: condominios.id,
       nome: condominios.nome,
+      tipoEntidade: condominios.tipoEntidade,
       cnpj: condominios.cnpj,
       endereco: condominios.endereco,
       cidade: condominios.cidade,
@@ -134,6 +135,7 @@ export default async function CondominioPage({ params }: { params: Promise<{ id:
               }
               inicial={{
                 nome: condo.nome,
+                tipoEntidade: condo.tipoEntidade === "associacao" ? "associacao" : "condominio",
                 cnpj: condo.cnpj ?? "",
                 endereco: condo.endereco ?? "",
                 cidade: condo.cidade ?? "",

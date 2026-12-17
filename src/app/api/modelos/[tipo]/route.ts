@@ -19,6 +19,9 @@ export async function PUT(req: Request, { params }: Ctx) {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     const dados = normalizarDocumento(sanitizeDoc(body?.dados, modeloFabrica(tipo, "")), tipo);
     dados.numero = "";
+    // Modelos padrão nunca guardam fotos anexadas de um caso anterior.
+    dados.imagens = [];
+    dados.galeria = { titulo: "", posicao: "fim" };
     const origem = body?.origem === "importado" ? "importado" : "editor";
 
     await db

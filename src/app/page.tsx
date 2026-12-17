@@ -9,8 +9,9 @@ import { TipoBadge } from "@/components/TipoBadge";
 import { verificarBanco } from "@/lib/banco";
 import { getIaConfig } from "@/lib/config";
 import { dataCurta } from "@/lib/format";
-import type { TipoDoc } from "@/lib/types";
-import { SEGMENTOS, TIPOS, isTipo } from "@/lib/types";
+import { avaliarPrazo } from "@/lib/prazos";
+import type { SituacaoRecurso, StatusDoc, TipoDoc } from "@/lib/types";
+import { SEGMENTOS, TIPOS, isSituacaoRecurso, isStatus, isTipo } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function Home() {
   const banco = await verificarBanco();
   if (!banco.ok) return <BancoIndisponivel status={banco} />;
 
-  const [porTipo, [{ nCondos }], [{ nDocs }], recentes, ia] = await Promise.all([
+  const [porTipo, [{ nCondos }], [{ nDocs }], recentes, todosPrazos, ia] = await Promise.all([
     db
       .select({ tipo: documentosEmitidos.tipo, n: count() })
       .from(documentosEmitidos)
@@ -39,6 +40,15 @@ export default async function Home() {
       .from(documentosEmitidos)
       .orderBy(desc(documentosEmitidos.atualizadoEm))
       .limit(20),
+    db
+      .select({
+        tipo: documentosEmitidos.tipo,
+        status: documentosEmitidos.status,
+        enviadoEm: documentosEmitidos.enviadoEm,
+        prazoLimite: documentosEmitidos.prazoLimite,
+        situacaoRecurso: documentosEmitidos.situacaoRecurso,
+      })
+      .from(documentosEmitidos),
     getIaConfig(),
   ]);
 
@@ -46,6 +56,26 @@ export default async function Home() {
   for (const r of porTipo) if (isTipo(r.tipo)) contagem[r.tipo] = r.n;
   const total = contagem.notificacao + contagem.multa + contagem.comunicado;
   const ultimo = recentes.find((r) => isTipo(r.tipo));
+
+  let vencidosNotif = 0;
+  let vencidosMulta = 0;
+  for (const p of todosPrazos) {
+    if (p.tipo !== "notificacao" && p.tipo !== "multa") continue;
+    const av = avaliarPrazo({
+      tipo: p.tipo,
+      status: (isStatus(p.status) ? p.status : "rascunho") as StatusDoc,
+      enviadoEm: p.enviadoEm,
+      prazoLimite: p.prazoLimite,
+      situacaoRecurso: (isSituacaoRecurso(p.situacaoRecurso)
+        ? p.situacaoRecurso
+        : "aguardando") as SituacaoRecurso,
+    });
+    if (av.estado === "vencido") {
+      if (p.tipo === "notificacao") vencidosNotif++;
+      else vencidosMulta++;
+    }
+  }
+  const totalVencidos = vencidosNotif + vencidosMulta;
 
   return (
     <>
@@ -108,6 +138,29 @@ export default async function Home() {
           </div>
         }
       />
+
+      {totalVencidos > 0 ? (
+        <Link
+          href="/controle?prazo=vencido"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5 text-red-800 transition hover:border-red-400"
+        >
+          <span className="flex items-center gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-red-600 text-white">
+              <Icon name="alert" className="h-5 w-5" />
+            </span>
+            <span>
+              <strong className="block text-[14px]">
+                {totalVencidos} prazo(s) de defesa/recurso vencido(s) aguardando providência
+              </strong>
+              <span className="block text-[12px] text-red-700/85">
+                {vencidosNotif} notificação(ões) pronta(s) para avaliar multa · {vencidosMulta} multa(s)
+                com prazo encerrado. Alerta configurado para contato@gerencialcond.com.br (Stephany Bridge).
+              </span>
+            </span>
+          </span>
+          <span className="btn btn-danger btn-sm">Abrir controle de prazos →</span>
+        </Link>
+      ) : null}
 
       {/* Segmentos */}
       <section className="grid gap-4 md:grid-cols-3">

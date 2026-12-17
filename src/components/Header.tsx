@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/notificacao", label: "Notificação" },
   { href: "/multa", label: "Multa" },
   { href: "/comunicado", label: "Comunicado" },
+  { href: "/controle", label: "Controle" },
   { href: "/condominios", label: "Condomínios" },
   { href: "/configuracoes", label: "Configurar IA" },
 ];

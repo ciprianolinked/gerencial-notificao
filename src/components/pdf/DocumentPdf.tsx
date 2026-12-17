@@ -15,6 +15,7 @@ import {
   NOME_GERENCIAL,
 } from "@/lib/padrao-documento";
 import type { DocData } from "@/lib/types";
+import { entidadeLabel, inferirTipoEntidade, isTipoEntidade } from "@/lib/types";
 
 const C = {
   ink: "#181447",
@@ -302,7 +303,13 @@ export function DocumentPdf({
 
         {doc.condominio.trim() ? (
           <View style={s.condo} wrap={false}>
-            <Text style={s.microLabel}>Condomínio</Text>
+            <Text style={s.microLabel}>
+              {entidadeLabel(
+                isTipoEntidade(doc.tipoEntidade)
+                  ? doc.tipoEntidade
+                  : inferirTipoEntidade(doc.condominio),
+              )}
+            </Text>
             <Text style={s.condoNome}>{doc.condominio}</Text>
           </View>
         ) : null}

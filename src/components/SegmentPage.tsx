@@ -5,11 +5,23 @@ import { ehUuid } from "@/lib/api";
 import { verificarBanco } from "@/lib/banco";
 import { getIaConfig } from "@/lib/config";
 import { BancoIndisponivel } from "./BancoIndisponivel";
-import { dataPorExtenso } from "@/lib/format";
+import { dataCurta, dataPorExtenso } from "@/lib/format";
 import { modeloFabrica, resolverModelo } from "@/lib/modelos";
 import { normalizarDocumento } from "@/lib/padrao-documento";
-import type { StatusDoc, TipoDoc } from "@/lib/types";
-import { SEGMENTOS, assuntoDe, isStatus, sanitizeDoc, unidadeDe } from "@/lib/types";
+import { extrairPrazoDias } from "@/lib/prazos";
+import type { SituacaoRecurso, StatusDoc, TipoDoc, TipoEntidade } from "@/lib/types";
+import {
+  SEGMENTOS,
+  assuntoDe,
+  campoValor,
+  destinatarioPorEntidade,
+  inferirTipoEntidade,
+  isSituacaoRecurso,
+  isStatus,
+  isTipoEntidade,
+  sanitizeDoc,
+  unidadeDe,
+} from "@/lib/types";
 import { Hero } from "./Hero";
 import { SegmentWorkspace } from "./SegmentWorkspace";
 import type { SalvoItem } from "./SegmentWorkspace";
@@ -24,6 +36,8 @@ export async function SegmentPage({
   const seg = SEGMENTOS[tipo];
   const sp = await searchParams;
   const novoParam = sp.novo === "1" || sp.novo === "true";
+  const origemParam =
+    tipo === "multa" && typeof sp.origem === "string" && ehUuid(sp.origem) ? sp.origem : null;
   // ?novo=1 força um rascunho limpo, mesmo que a URL anterior tivesse ?id=.
   const idParam = !novoParam && typeof sp.id === "string" && ehUuid(sp.id) ? sp.id : null;
   const hoje = dataPorExtenso();
@@ -31,60 +45,156 @@ export async function SegmentPage({
   const banco = await verificarBanco();
   if (!banco.ok) return <BancoIndisponivel status={banco} />;
 
-  const [condos, modeloRow, salvos, selecionado, ia, [{ totalDocs }]] = await Promise.all([
-    db
-      .select({
-        id: condominios.id,
-        nome: condominios.nome,
-        cnpj: condominios.cnpj,
-        endereco: condominios.endereco,
-        cidade: condominios.cidade,
-        uf: condominios.uf,
-        sindico: condominios.sindico,
-        gestor: condominios.gestor,
-        logoMime: condominios.logoMime,
-        logoEm: condominios.logoEm,
-      })
-      .from(condominios)
-      .orderBy(condominios.nome),
-    db.select().from(modelosPadrao).where(eq(modelosPadrao.tipo, tipo)).limit(1),
-    db
-      .select({
-        id: documentosEmitidos.id,
-        numero: documentosEmitidos.numero,
-        condominioId: documentosEmitidos.condominioId,
-        condominioNome: documentosEmitidos.condominioNome,
-        assunto: documentosEmitidos.assunto,
-        status: documentosEmitidos.status,
-        criadoEm: documentosEmitidos.criadoEm,
-        atualizadoEm: documentosEmitidos.atualizadoEm,
-        dados: documentosEmitidos.dados,
-      })
-      .from(documentosEmitidos)
-      .where(eq(documentosEmitidos.tipo, tipo))
-      .orderBy(desc(documentosEmitidos.atualizadoEm))
-      .limit(300),
-    idParam
-      ? db
-          .select()
-          .from(documentosEmitidos)
-          .where(and(eq(documentosEmitidos.id, idParam), eq(documentosEmitidos.tipo, tipo)))
-          .limit(1)
-      : Promise.resolve([]),
-    getIaConfig(),
-    db.select({ totalDocs: count() }).from(condominioDocumentos),
-  ]);
+  const [condos, modeloRow, salvos, selecionado, origemRow, ia, [{ totalDocs }]] =
+    await Promise.all([
+      db
+        .select({
+          id: condominios.id,
+          nome: condominios.nome,
+          tipoEntidade: condominios.tipoEntidade,
+          cnpj: condominios.cnpj,
+          endereco: condominios.endereco,
+          cidade: condominios.cidade,
+          uf: condominios.uf,
+          sindico: condominios.sindico,
+          gestor: condominios.gestor,
+          logoMime: condominios.logoMime,
+          logoEm: condominios.logoEm,
+        })
+        .from(condominios)
+        .orderBy(condominios.nome),
+      db.select().from(modelosPadrao).where(eq(modelosPadrao.tipo, tipo)).limit(1),
+      db
+        .select({
+          id: documentosEmitidos.id,
+          numero: documentosEmitidos.numero,
+          condominioId: documentosEmitidos.condominioId,
+          condominioNome: documentosEmitidos.condominioNome,
+          assunto: documentosEmitidos.assunto,
+          status: documentosEmitidos.status,
+          enviadoEm: documentosEmitidos.enviadoEm,
+          prazoDias: documentosEmitidos.prazoDias,
+          prazoLimite: documentosEmitidos.prazoLimite,
+          meioEnvio: documentosEmitidos.meioEnvio,
+          situacaoRecurso: documentosEmitidos.situacaoRecurso,
+          observacaoEnvio: documentosEmitidos.observacaoEnvio,
+          alertaEnviadoEm: documentosEmitidos.alertaEnviadoEm,
+          criadoEm: documentosEmitidos.criadoEm,
+          atualizadoEm: documentosEmitidos.atualizadoEm,
+          dados: documentosEmitidos.dados,
+        })
+        .from(documentosEmitidos)
+        .where(eq(documentosEmitidos.tipo, tipo))
+        .orderBy(desc(documentosEmitidos.atualizadoEm))
+        .limit(300),
+      idParam
+        ? db
+            .select()
+            .from(documentosEmitidos)
+            .where(and(eq(documentosEmitidos.id, idParam), eq(documentosEmitidos.tipo, tipo)))
+            .limit(1)
+        : Promise.resolve([]),
+      origemParam
+        ? db
+            .select()
+            .from(documentosEmitidos)
+            .where(
+              and(eq(documentosEmitidos.id, origemParam), eq(documentosEmitidos.tipo, "notificacao")),
+            )
+            .limit(1)
+        : Promise.resolve([]),
+      getIaConfig(),
+      db.select({ totalDocs: count() }).from(condominioDocumentos),
+    ]);
+
+  const condosOpts = condos.map((c) => {
+    const tipoEntidade: TipoEntidade = isTipoEntidade(c.tipoEntidade)
+      ? c.tipoEntidade
+      : inferirTipoEntidade(c.nome);
+    return {
+      id: c.id,
+      nome: c.nome,
+      tipoEntidade,
+      cnpj: c.cnpj,
+      endereco: c.endereco,
+      cidade: c.cidade,
+      uf: c.uf,
+      sindico: c.sindico,
+      gestor: c.gestor,
+      logoUrl: c.logoMime ? `/api/condominios/${c.id}/logo?v=${c.logoEm?.getTime() ?? 0}` : null,
+    };
+  });
 
   const modelo = resolverModelo(tipo, modeloRow[0]?.dados, hoje);
   const row = selecionado[0];
-  const inicial = row
+  let inicial = row
     ? {
         id: row.id,
         condominioId: row.condominioId,
         status: (isStatus(row.status) ? row.status : "rascunho") as StatusDoc,
+        enviadoEm: row.enviadoEm?.toISOString() ?? null,
+        prazoDias: row.prazoDias ?? extrairPrazoDias(modelo, tipo),
+        prazoLimite: row.prazoLimite?.toISOString() ?? null,
+        meioEnvio: row.meioEnvio ?? "",
+        situacaoRecurso: (isSituacaoRecurso(row.situacaoRecurso)
+          ? row.situacaoRecurso
+          : tipo === "comunicado"
+            ? "informativo"
+            : "aguardando") as SituacaoRecurso,
+        observacaoEnvio: row.observacaoEnvio ?? "",
         dados: normalizarDocumento(sanitizeDoc(row.dados, modeloFabrica(tipo, hoje)), tipo),
       }
     : null;
+
+  // Conversão direta de Notificação vencida → nova Multa limpa (sem fotos antigas).
+  const notifOrigem = !inicial ? origemRow[0] : null;
+  if (notifOrigem && tipo === "multa") {
+    const dNotif = sanitizeDoc(notifOrigem.dados, modeloFabrica("notificacao", hoje));
+    const condo = condosOpts.find((c) => c.id === notifOrigem.condominioId);
+    const tipoEntidade: TipoEntidade =
+      condo?.tipoEntidade ?? dNotif.tipoEntidade ?? inferirTipoEntidade(notifOrigem.condominioNome);
+    const dest = destinatarioPorEntidade(tipoEntidade);
+    const unid = unidadeDe(dNotif);
+    const assuntoNotif = notifOrigem.assunto || assuntoDe(dNotif);
+    const dataNotif = dataCurta(notifOrigem.enviadoEm ?? notifOrigem.criadoEm);
+    const dataOcorr = campoValor(dNotif, /data da ocorr/i);
+    const rascunhoMulta = normalizarDocumento(
+      {
+        ...modelo,
+        numero: "",
+        data: hoje,
+        condominio: condo?.nome ?? notifOrigem.condominioNome,
+        tipoEntidade,
+        local: condo?.cidade || dNotif.local || modelo.local,
+        imagens: [],
+        galeria: { titulo: "", posicao: "fim" },
+        saudacao: tipoEntidade === "associacao" ? "Prezado(a) associado(a)," : "Prezado(a) condômino(a),",
+        campos: modelo.campos.map((c) => {
+          if (/^destinat/i.test(c.label)) return { ...c, value: dest };
+          if (/^unidade/i.test(c.label) && unid) return { ...c, value: unid };
+          if (/notifica[çc][ãa]o anterior/i.test(c.label)) {
+            return { ...c, value: `${notifOrigem.numero} de ${dataNotif}` };
+          }
+          if (/data da infra/i.test(c.label) && dataOcorr) return { ...c, value: dataOcorr };
+          if (/infra[çc][ãa]o/i.test(c.label) && assuntoNotif) return { ...c, value: assuntoNotif };
+          return c;
+        }),
+      },
+      "multa",
+    );
+    inicial = {
+      id: "",
+      condominioId: notifOrigem.condominioId,
+      status: "rascunho",
+      enviadoEm: null,
+      prazoDias: 10,
+      prazoLimite: null,
+      meioEnvio: "",
+      situacaoRecurso: "aguardando",
+      observacaoEnvio: `Originada da notificação ${notifOrigem.numero} (enviada em ${dataNotif}).`,
+      dados: rascunhoMulta,
+    };
+  }
 
   const itens: SalvoItem[] = salvos.map((s) => {
     const d = normalizarDocumento(sanitizeDoc(s.dados, modeloFabrica(tipo, hoje)), tipo);
@@ -97,6 +207,17 @@ export async function SegmentPage({
       unidade: unidadeDe(d),
       valor: d.destaque.ativo ? d.destaque.value : "",
       status: isStatus(s.status) ? s.status : "rascunho",
+      enviadoEm: s.enviadoEm?.toISOString() ?? null,
+      prazoDias: s.prazoDias ?? null,
+      prazoLimite: s.prazoLimite?.toISOString() ?? null,
+      meioEnvio: s.meioEnvio ?? null,
+      situacaoRecurso: isSituacaoRecurso(s.situacaoRecurso)
+        ? s.situacaoRecurso
+        : tipo === "comunicado"
+          ? "informativo"
+          : "aguardando",
+      observacaoEnvio: s.observacaoEnvio ?? null,
+      alertaEnviadoEm: s.alertaEnviadoEm?.toISOString() ?? null,
       criadoEm: s.criadoEm.toISOString(),
       atualizadoEm: s.atualizadoEm.toISOString(),
     };
@@ -111,8 +232,8 @@ export async function SegmentPage({
         texto={seg.heroTexto}
         bullets={[
           "Todos os campos editáveis",
-          "Documentação por condomínio",
-          "PDF no padrão Gerencial",
+          "Controle de envio e prazos",
+          "PDF A4 no padrão Gerencial",
         ]}
         aside={
           <div className="grid grid-cols-3 gap-2 rounded-xl border border-brand/30 bg-white/[0.07] p-3 backdrop-blur-sm">
@@ -138,19 +259,9 @@ export async function SegmentPage({
         }
       />
       <SegmentWorkspace
-        key={novoParam ? "rascunho-limpo" : (inicial?.id ?? "novo")}
+        key={origemParam ? `origem-${origemParam}` : novoParam ? "rascunho-limpo" : (inicial?.id || "novo")}
         tipo={tipo}
-        condominios={condos.map((c) => ({
-          id: c.id,
-          nome: c.nome,
-          cnpj: c.cnpj,
-          endereco: c.endereco,
-          cidade: c.cidade,
-          uf: c.uf,
-          sindico: c.sindico,
-          gestor: c.gestor,
-          logoUrl: c.logoMime ? `/api/condominios/${c.id}/logo?v=${c.logoEm?.getTime() ?? 0}` : null,
-        }))}
+        condominios={condosOpts}
         modelo={modelo}
         modeloPersonalizado={!!modeloRow[0]}
         hoje={hoje}
