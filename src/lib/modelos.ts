@@ -33,6 +33,7 @@ export function modeloFabrica(tipo: TipoDoc, hoje: string): DocData {
       campos: [
         { id: "c1", label: "Destinatário", value: "Condômino" },
         { id: "c2", label: "Unidade", value: "[Bloco / Apartamento]" },
+        { id: "c-email", label: "E-mail do destinatário", value: "[e-mail do destinatário]" },
         { id: "c3", label: "Assunto", value: "[Resumo da infração — ex.: perturbação do sossego]" },
         { id: "c4", label: "Data da ocorrência", value: "[dd/mm/aaaa]" },
         { id: "c5", label: "Prazo para regularização", value: "05 (cinco) dias corridos" },
@@ -59,6 +60,7 @@ export function modeloFabrica(tipo: TipoDoc, hoje: string): DocData {
       campos: [
         { id: "c1", label: "Destinatário", value: "Condômino" },
         { id: "c2", label: "Unidade", value: "[Bloco / Apartamento]" },
+        { id: "c-email", label: "E-mail do destinatário", value: "[e-mail do destinatário]" },
         { id: "c3", label: "Notificação anterior", value: "[Nº e data da notificação]" },
         { id: "c4", label: "Data da infração", value: "[dd/mm/aaaa]" },
         { id: "c5", label: "Infração", value: "[Descrição resumida da infração]" },

@@ -151,39 +151,63 @@ export type OpcoesPadrao = { permitirNormasComunicado?: boolean };
  * Regras institucionais aplicadas em modelos, IA, leitura de salvos e gravação.
  * Não altera o arquivo original da logo nem as fotos anexadas.
  */
-/** Garante que Destinatário apareça antes de Unidade com "Condômino" ou "Associado". */
-function organizarDestinatarioAntesDeUnidade(
+/** Garante Destinatário antes de Unidade ("Condômino"/"Associado") e E-mail do destinatário logo após Unidade. */
+function organizarCamposCabecalho(
   campos: Campo[],
   tipo: TipoDoc,
   tipoEntidade: TipoEntidade,
 ): Campo[] {
   if (tipo === "comunicado") return campos;
   const padrao = destinatarioPorEntidade(tipoEntidade);
-  const idxDest = campos.findIndex((c) => /^destinatarios?$/.test(normalizarTexto(c.label)));
-  let destCampo: Campo;
-  const restantes = campos.filter((_, i) => i !== idxDest);
 
-  if (idxDest >= 0) {
-    const atual = campos[idxDest];
-    const valorLimpo = atual.value.trim();
+  const isDest = (c: Campo) => /^destinatarios?$/.test(normalizarTexto(c.label));
+  const isEmail = (c: Campo) => /^e?mail(dodestinatario)?$/.test(normalizarTexto(c.label));
+  const isUnidade = (c: Campo) =>
+    /^(unidade|apartamento|apto|bloco|lote)$/.test(normalizarTexto(c.label));
+
+  const atualDest = campos.find(isDest);
+  const atualEmail = campos.find(isEmail);
+  const restantes = campos.filter((c) => !isDest(c) && !isEmail(c));
+
+  let destCampo: Campo;
+  if (atualDest) {
+    const valorLimpo = atualDest.value.trim();
     const usarPadrao =
       !valorLimpo ||
       /^\[[^\]]+\]$/.test(valorLimpo) ||
       /^(cond[oô]mino|associado)$/i.test(valorLimpo);
     destCampo = {
-      ...atual,
+      ...atualDest,
       label: "Destinatário",
-      value: usarPadrao ? padrao : atual.value,
+      value: usarPadrao ? padrao : atualDest.value,
     };
   } else {
     destCampo = { id: "c1", label: "Destinatário", value: padrao };
   }
 
-  const idxUnidade = restantes.findIndex((c) =>
-    /^(unidade|apartamento|apto|bloco|lote)$/.test(normalizarTexto(c.label)),
-  );
-  const pos = idxUnidade >= 0 ? idxUnidade : 0;
-  return [...restantes.slice(0, pos), destCampo, ...restantes.slice(pos)];
+  const emailCampo: Campo = atualEmail
+    ? {
+        ...atualEmail,
+        label: "E-mail do destinatário",
+        value: atualEmail.value.trim() ? atualEmail.value : "[e-mail do destinatário]",
+      }
+    : {
+        id: "c-email",
+        label: "E-mail do destinatário",
+        value: "[e-mail do destinatário]",
+      };
+
+  const idxUnidade = restantes.findIndex(isUnidade);
+  if (idxUnidade >= 0) {
+    return [
+      ...restantes.slice(0, idxUnidade),
+      destCampo,
+      restantes[idxUnidade],
+      emailCampo,
+      ...restantes.slice(idxUnidade + 1),
+    ];
+  }
+  return [destCampo, emailCampo, ...restantes];
 }
 
 export function normalizarDocumento(
@@ -210,7 +234,7 @@ export function normalizarDocumento(
     })
     .filter((c) => c.label.trim() && (c.value.trim() || !mencionaNorma(doc.campos.find((x) => x.id === c.id)?.value ?? "")));
 
-  const campos = organizarDestinatarioAntesDeUnidade(camposLimpos, tipo, tipoEntidade);
+  const campos = organizarCamposCabecalho(camposLimpos, tipo, tipoEntidade);
 
   const titulo = limpar(doc.titulo).trim();
   return {

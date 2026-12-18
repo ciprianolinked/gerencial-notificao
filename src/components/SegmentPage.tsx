@@ -14,11 +14,14 @@ import {
   SEGMENTOS,
   assuntoDe,
   campoValor,
+  destinatarioDe,
   destinatarioPorEntidade,
+  emailDestinatarioDe,
   inferirTipoEntidade,
   isSituacaoRecurso,
   isStatus,
   isTipoEntidade,
+  normalizarTexto,
   sanitizeDoc,
   unidadeDe,
 } from "@/lib/types";
@@ -153,7 +156,14 @@ export async function SegmentPage({
     const condo = condosOpts.find((c) => c.id === notifOrigem.condominioId);
     const tipoEntidade: TipoEntidade =
       condo?.tipoEntidade ?? dNotif.tipoEntidade ?? inferirTipoEntidade(notifOrigem.condominioNome);
-    const dest = destinatarioPorEntidade(tipoEntidade);
+    const destPadrao = destinatarioPorEntidade(tipoEntidade);
+    const destOrig = destinatarioDe(dNotif);
+    const dest =
+      destOrig && !/^\[[^\]]+\]$/.test(destOrig) && !/^(cond[oô]mino|associado)$/i.test(destOrig)
+        ? destOrig
+        : destPadrao;
+    const emailOrig = emailDestinatarioDe(dNotif);
+    const emailDest = emailOrig && !/^\[[^\]]+\]$/.test(emailOrig) ? emailOrig : "";
     const unid = unidadeDe(dNotif);
     const assuntoNotif = notifOrigem.assunto || assuntoDe(dNotif);
     const dataNotif = dataCurta(notifOrigem.enviadoEm ?? notifOrigem.criadoEm);
@@ -172,6 +182,9 @@ export async function SegmentPage({
         campos: modelo.campos.map((c) => {
           if (/^destinat/i.test(c.label)) return { ...c, value: dest };
           if (/^unidade/i.test(c.label) && unid) return { ...c, value: unid };
+          if (/^e?mail(dodestinatario)?$/.test(normalizarTexto(c.label)) && emailDest) {
+            return { ...c, value: emailDest };
+          }
           if (/notifica[çc][ãa]o anterior/i.test(c.label)) {
             return { ...c, value: `${notifOrigem.numero} de ${dataNotif}` };
           }

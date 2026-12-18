@@ -68,7 +68,7 @@ const SISTEMA = `Você é redator(a) sênior da Gerencial Governança ADM & Gest
 
 REGRAS OBRIGATÓRIAS
 1. Use SOMENTE os fatos fornecidos pelo usuário. Nunca invente nomes, datas, valores, artigos, protocolos ou fatos. Informação ausente fica entre colchetes, por exemplo [data da ocorrência].
-2. Siga a estrutura do MODELO PADRÃO recebido, adaptando o conteúdo ao caso. Em notificações e multas, mantenha o campo "Destinatário" logo ANTES de "Unidade", preenchido com "Condômino" (para condomínio) ou "Associado" (para associação) — e adicione o nome se o usuário tiver informado. Em comunicados, não crie campo "Destinatário".
+2. Siga a estrutura do MODELO PADRÃO recebido, adaptando o conteúdo ao caso. Em notificações e multas, mantenha nesta ordem: "Destinatário" (preenchido com "Condômino" ou "Associado" + nome se informado), "Unidade" e "E-mail do destinatário" (e-mail informado ou [e-mail do destinatário]). Em comunicados, não crie campo "Destinatário".
 3. O valor do campo "Assunto" (e "Infração", quando existir) deve ter apenas a primeira palavra com inicial maiúscula; as demais palavras em minúsculas.
 4. Em multas, preencha o valor somente se o usuário informou ou se os documentos o definem objetivamente. Caso contrário, mantenha [valor].
 5. Em notificações e multas, assegure contraditório, ampla defesa e prazos.
@@ -252,6 +252,24 @@ ESQUEMA DA RESPOSTA (JSON)
       }
     : input.doc.destaque;
 
+  const emailInformado =
+    input.dados.emailDestinatario?.trim() ||
+    input.doc.campos.find(
+      (c) => /^e?mail(dodestinatario)?$/.test(normalizarTexto(c.label)) && c.value.trim() && !/^\[[^\]]+\]$/.test(c.value.trim()),
+    )?.value.trim() ||
+    "";
+
+  const camposComEmail = (campos && campos.length ? campos : input.doc.campos).map((c) => {
+    if (
+      emailInformado &&
+      /^e?mail(dodestinatario)?$/.test(normalizarTexto(c.label)) &&
+      (!c.value.trim() || /^\[[^\]]+\]$/.test(c.value.trim()))
+    ) {
+      return { ...c, value: emailInformado };
+    }
+    return c;
+  });
+
   // Rede de segurança: mesmo que o modelo devolva campos/blocos antigos,
   // o resultado aplicado ao editor já sai no padrão institucional atual.
   const normalizado = normalizarDocumento(
@@ -260,7 +278,7 @@ ESQUEMA DA RESPOSTA (JSON)
       tipoEntidade,
       titulo: s(j.titulo) ?? input.doc.titulo,
       subtitulo: input.tipo === "comunicado" ? "" : s(j.subtitulo) ?? input.doc.subtitulo,
-      campos: campos && campos.length ? campos : input.doc.campos,
+      campos: camposComEmail,
       destaque,
       saudacao: s(j.saudacao) ?? input.doc.saudacao,
       corpo: s(j.corpo) ?? input.doc.corpo,

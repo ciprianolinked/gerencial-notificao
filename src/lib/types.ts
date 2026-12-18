@@ -151,6 +151,7 @@ export const SEGMENTOS: Record<TipoDoc, SegmentoInfo> = {
     camposIA: [
       { key: "destinatario", label: "Destinatário", placeholder: "Nome do morador / proprietário" },
       { key: "unidade", label: "Unidade", placeholder: "Bloco A · Apto 302" },
+      { key: "emailDestinatario", label: "E-mail do destinatário", placeholder: "morador@exemplo.com" },
       { key: "dataOcorrencia", label: "Data da ocorrência", placeholder: "12/10/2026" },
       { key: "prazo", label: "Prazo para regularização", placeholder: "05 dias corridos" },
     ],
@@ -171,6 +172,7 @@ export const SEGMENTOS: Record<TipoDoc, SegmentoInfo> = {
     camposIA: [
       { key: "destinatario", label: "Destinatário", placeholder: "Nome do morador / proprietário" },
       { key: "unidade", label: "Unidade", placeholder: "Bloco B · Apto 101" },
+      { key: "emailDestinatario", label: "E-mail do destinatário", placeholder: "morador@exemplo.com" },
       { key: "dataInfracao", label: "Data da infração", placeholder: "12/10/2026" },
       { key: "notificacaoAnterior", label: "Notificação anterior", placeholder: "NT-2026-0004 de 15/10/2026" },
       { key: "valor", label: "Valor da multa (se definido)", placeholder: "R$ 350,00 ou 1x a taxa condominial" },
@@ -347,7 +349,11 @@ export function unidadeDe(doc: DocData): string {
 }
 
 export function destinatarioDe(doc: DocData): string {
-  return campoValor(doc, /destinat/i);
+  return campoValor(doc, /^destinat/i);
+}
+
+export function emailDestinatarioDe(doc: DocData): string {
+  return campoValor(doc, /^e-?mail/i);
 }
 
 export function normalizarTexto(s: string): string {
