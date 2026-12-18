@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { tamanhoLegivel } from "@/lib/format";
 import { lerRespostaJson } from "@/lib/http";
+import { CATEGORIAS_DOC, normalizarCategoriaDoc } from "@/lib/types";
 import { Icon, Spinner } from "./Icon";
 
 export type DocItem = {
@@ -16,15 +17,6 @@ export type DocItem = {
   caracteres: number;
   criadoEm: string;
 };
-
-const CATEGORIAS = [
-  "Convenção",
-  "Regimento Interno",
-  "Ata de Assembleia",
-  "Regulamento / Circular",
-  "Contrato",
-  "Outro",
-];
 
 export function DocumentosManager({
   condominioId,
@@ -40,7 +32,7 @@ export function DocumentosManager({
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [categoria, setCategoria] = useState(CATEGORIAS[0]);
+  const [categoria, setCategoria] = useState<string>(CATEGORIAS_DOC[0]);
   const [enviando, setEnviando] = useState(false);
   const [progresso, setProgresso] = useState("");
   const [arrastando, setArrastando] = useState(false);
@@ -152,8 +144,10 @@ export function DocumentosManager({
               Tipo do documento
             </label>
             <select id="categoria" className="field" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-              {CATEGORIAS.map((c) => (
-                <option key={c}>{c}</option>
+              {CATEGORIAS_DOC.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
               ))}
             </select>
           </div>
@@ -209,7 +203,7 @@ export function DocumentosManager({
                   {d.nome}
                 </a>
                 <p className="text-[11px] text-slate-500">
-                  {d.categoria} · {tamanhoLegivel(d.tamanho)} · enviado em{" "}
+                  {normalizarCategoriaDoc(d.categoria)} · {tamanhoLegivel(d.tamanho)} · enviado em{" "}
                   {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" }).format(new Date(d.criadoEm))}
                 </p>
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">

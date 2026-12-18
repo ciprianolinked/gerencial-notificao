@@ -28,11 +28,4 @@ export function texto(v: unknown, max = 400): string | null {
   return t ? t : null;
 }
 
-export const CATEGORIAS_DOC = [
-  "Convenção",
-  "Regimento Interno",
-  "Ata de Assembleia",
-  "Regulamento / Circular",
-  "Contrato",
-  "Outro",
-] as const;
+export { CATEGORIAS_DOC, normalizarCategoriaDoc } from "./types";

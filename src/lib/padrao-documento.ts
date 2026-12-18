@@ -64,7 +64,7 @@ export function retirarDespedidaFinal(corpo: string): string {
 }
 
 const TERMO_NORMATIVO =
-  /\b(regulamentos?|convenc(?:ao|oes)|regimentos?|atas?|normas?|artigos?|art\.?|clausulas?|codigo civil|legislacao|leis?|documentos?)\b/;
+  /\b(regulamentos?|convenc(?:ao|oes)|estatutos?|regimentos?|atas?|normas?|artigos?|art\.?|clausulas?|codigo civil|legislacao|leis?|documentos?)\b/;
 
 /** Para frases, preserva espaços (diferente de normalizarTexto, usado em rótulos). */
 function semAcentos(texto: string): string {

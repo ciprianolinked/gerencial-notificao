@@ -110,8 +110,8 @@ export default async function CondominioPage({ params }: { params: Promise<{ id:
           <section className="card p-4 sm:p-5">
             <h2 className="font-display text-[18px] text-ink">Documentação do condomínio</h2>
             <p className="mb-4 text-[12px] text-slate-500">
-              Convenção, regimento interno, atas e demais regras usadas pela IA ({docs.length}{" "}
-              arquivo(s)).
+              Convenção, estatuto social, regimento interno, regulamento de obras, atas e demais
+              regras usadas pela IA ({docs.length} arquivo(s)).
             </p>
             <DocumentosManager
               condominioId={id}

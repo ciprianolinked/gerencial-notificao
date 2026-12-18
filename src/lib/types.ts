@@ -55,6 +55,20 @@ export const MEIOS_ENVIO = [
   "Outro",
 ] as const;
 
+export const CATEGORIAS_DOC = [
+  "Convenção",
+  "Estatuto Social",
+  "Regimento Interno",
+  "Ata de Assembleia",
+  "Regulamento de Obras",
+  "Contrato",
+  "Outro",
+] as const;
+
+export function normalizarCategoriaDoc(cat: string): string {
+  return cat === "Regulamento / Circular" ? "Regulamento de Obras" : cat;
+}
+
 export type Campo = { id: string; label: string; value: string };
 
 export type Assinatura = { id: string; nome: string; cargo: string };

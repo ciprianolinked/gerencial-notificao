@@ -84,6 +84,7 @@ const COMANDOS = [
   `CREATE INDEX IF NOT EXISTS "documentos_emitidos_tipo_idx" ON "public"."documentos_emitidos" USING btree ("tipo");`,
   `CREATE INDEX IF NOT EXISTS "documentos_emitidos_condominio_idx" ON "public"."documentos_emitidos" USING btree ("condominio_id");`,
   `CREATE INDEX IF NOT EXISTS "documentos_emitidos_prazo_idx" ON "public"."documentos_emitidos" USING btree ("prazo_limite");`,
+  `UPDATE "public"."condominio_documentos" SET "categoria" = 'Regulamento de Obras' WHERE "categoria" = 'Regulamento / Circular';`,
 ];
 
 /** Script completo (pode ser executado mais de uma vez sem perder dados). */

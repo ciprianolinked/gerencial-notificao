@@ -2,7 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { condominioDocumentos, condominios } from "@/db/schema";
-import { CATEGORIAS_DOC, ehUuid, erro, erroDeExcecao } from "@/lib/api";
+import { CATEGORIAS_DOC, ehUuid, erro, erroDeExcecao, normalizarCategoriaDoc } from "@/lib/api";
 import { extrairTexto } from "@/lib/extract";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,9 @@ export async function GET(_req: Request, { params }: Ctx) {
       .from(condominioDocumentos)
       .where(eq(condominioDocumentos.condominioId, id))
       .orderBy(desc(condominioDocumentos.criadoEm));
-    return NextResponse.json({ documentos: docs });
+    return NextResponse.json({
+      documentos: docs.map((d) => ({ ...d, categoria: normalizarCategoriaDoc(d.categoria) })),
+    });
   } catch (e) {
     return erroDeExcecao(e);
   }
@@ -49,7 +51,7 @@ export async function POST(req: Request, { params }: Ctx) {
     const form = await req.formData().catch(() => null);
     if (!form) return erro("Envio inválido.");
 
-    const catRecebida = String(form.get("categoria") ?? "");
+    const catRecebida = normalizarCategoriaDoc(String(form.get("categoria") ?? ""));
     const categoria = (CATEGORIAS_DOC as readonly string[]).includes(catRecebida)
       ? catRecebida
       : "Outro";
